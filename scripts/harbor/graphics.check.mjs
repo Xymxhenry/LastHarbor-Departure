@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PRESETS, bootQuality, liveQuality, adaptiveQuality } from './graphics-presets.mjs'
 import { frameHistory, gpuTimer, runtimeProbes, encounterStats } from './performance-metrics.mjs'
-import { installGraphics, drawWorld, terminalCull } from './graphics.mjs'
+import { installGraphics, drawWorld, terminalCull, guardColdCapture } from './graphics.mjs'
 import { selectLightSites } from './campaign-m1.mjs'
 
 test('boot quality survives denied storage, preserves explicit benchmarks and uses the live preset definitions', () => {
@@ -168,4 +168,41 @@ test('live preset changes, pause recycling, settings events and disposal use the
       else globalThis[key] = value
     }
   }
+})
+
+test('software capture waits for the first submitted scene and preserves later gestures',()=>{
+  const calls=[], prompts=[]
+  const original=function(){assert.equal(this,input);calls.push('lock')}
+  const input={mode:'lock',locked:false,touch:false,requestLock:original,describeMode:()=>'Click to look'}
+  const g={input,game:{state:'title'},hud:{message:text=>prompts.push(text)}}
+  assert.equal(guardColdCapture(g,false),undefined)
+  assert.equal(input.requestLock,original)
+  assert.equal(guardColdCapture(g,true),undefined,'let native drag fallback handle unavailable capture')
+  g.renderer={domElement:{requestPointerLock(){}}}
+  const guard=guardColdCapture(g,true)
+  input.requestLock()
+  guard.enter()
+  g.game.state='intro'
+  guard.rendered()
+  assert.deepEqual(prompts,[])
+  g.game.state='playing'
+  input.requestLock()
+  assert.equal(calls.length,1)
+  guard.enter()
+  g.game.state='paused'
+  input.requestLock()
+  g.game.state='playing'
+  assert.equal(calls.length,1)
+  guard.rendered()
+  guard.rendered()
+  assert.deepEqual(prompts,['Click to look'])
+  input.requestLock()
+  assert.equal(calls.length,2)
+  guard.enter()
+  g.game.state='paused'
+  guard.rendered()
+  input.requestLock()
+  assert.equal(calls.length,3)
+  guard.dispose()
+  assert.equal(input.requestLock,original)
 })

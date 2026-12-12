@@ -1,6 +1,13 @@
 import { M1_WORLD, createM1State, resetM1State, observeM1Movement } from './campaign-layout.mjs'
 import { buildCampaignSectors } from './campaign-sectors.mjs'
 
+// Character presentation uses the same sector boundary as world chunks.
+export const CHUNK_RANGE = 85
+export function nearChunk(p,b) {
+  const dx = Math.max(b.minX - p.x, 0, p.x - b.maxX), dz = Math.max(b.minZ - p.z, 0, p.z - b.maxZ)
+  return dx * dx + dz * dz < CHUNK_RANGE * CHUNK_RANGE
+}
+
 // Keep the four nearest eligible lights in stable authoring order on ties.
 // The caller reuses these slots. Changing power still takes effect every tick.
 export function selectLightSites(sites, p, requirePower, selected, distances) {
@@ -119,9 +126,7 @@ export function installCampaignM1(g, equipment, { chapter1 = false, chapter2 = f
       light.penumbra = site.penumbra; light.decay = site.decay
     }
     for (const chunk of world.chunks) {
-      const b = chunk.bounds
-      const dx = Math.max(b.minX - p.x, 0, p.x - b.maxX), dz = Math.max(b.minZ - p.z, 0, p.z - b.maxZ)
-      chunk.root.visible = dx * dx + dz * dz < 85 * 85
+      chunk.root.visible = nearChunk(p,chunk.bounds)
       if (chunk.root.visible) for (const updater of chunk.updaters) updater(dt)
     }
   }

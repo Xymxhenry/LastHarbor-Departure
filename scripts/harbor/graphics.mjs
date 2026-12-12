@@ -1,3 +1,7 @@
+import { CH3 } from './campaign-ch3-layout.mjs'
+import { nearChunk } from './campaign-m1.mjs'
+import { poseBounds } from './character-ray-bounds.mjs'
+import { forEachCharacter } from './character-native-target.mjs'
 import { collisionIndex } from './performance-spatial.mjs'
 import { PRESETS, adaptiveQuality, liveQuality } from './graphics-presets.mjs'
 import { frameHistory, gpuTimer, rendererInfo, runtimeProbes, encounterStats } from './performance-metrics.mjs'
@@ -38,12 +42,61 @@ function panel() {
 // Three uses scene.updateMatrixWorld per render, including the reflection
 // and viewmodel passes. All world mutations precede this call. Camera copies
 // and the reflection camera still update inside the native renderer.
-export function drawWorld(scene, draw, dt) {
+export function drawWorld(scene, draw, dt, actors) {
   const auto = scene.matrixWorldAutoUpdate
   if (!auto) return draw(dt)
   scene.updateMatrixWorld()
   scene.matrixWorldAutoUpdate = false
-  try { return draw(dt) } finally { scene.matrixWorldAutoUpdate = auto }
+  try {
+    actors?.prepare()
+    return draw(dt)
+  } finally {
+    scene.matrixWorldAutoUpdate = auto
+    actors?.restore()
+  }
+}
+
+// A bind-pose box can clip animated limbs. Use the current bones, once after
+// world transforms, and let Three test each camera (including reflections and
+// shadow maps) separately. Restore the original sphere used for exact contacts.
+export function characterView(g, chapter3) {
+  if (!g.THREE) return
+  const T = g.THREE, box = new T.Box3(), spheres = new WeakMap()
+  const visible = [], hidden = []
+  const berth = chapter3 ? [chapter3.worker.root,chapter3.sniper.visual.root,
+    ...chapter3.clearance.members.map(m=>m.visual.root)] : []
+  function prepareMesh({mesh,skeleton},radii) {
+    if (mesh.frustumCulled || mesh.bindMode !== T.AttachedBindMode) return
+    let pose = spheres.get(mesh)
+    if (!pose) {
+      pose = { mesh, sphere:new T.Sphere(), previous:null }
+      spheres.set(mesh,pose)
+    }
+    poseBounds(box,skeleton.bones,radii).applyMatrix4(mesh.bindMatrixInverse).getBoundingSphere(pose.sphere)
+    pose.previous = mesh.boundingSphere
+    visible.push(pose)
+    mesh.boundingSphere = pose.sphere
+    mesh.frustumCulled = true
+  }
+  return {
+    prepare() {
+      // Never draw the crew floating in an unloaded berth. Use the whole
+      // sector, not an individual actor range. The tower can see up to 80 m.
+      if (berth.length && !nearChunk(g.camera.position,CH3.bounds)) {
+        for (const root of berth) if (root.visible) { hidden.push(root); root.visible = false }
+      }
+      forEachCharacter(g,prepareMesh)
+    },
+    restore() {
+      for (const pose of visible) {
+        pose.mesh.frustumCulled = false
+        pose.mesh.boundingSphere = pose.previous
+        pose.previous = null
+      }
+      for (const root of hidden) root.visible = true
+      visible.length = hidden.length = 0
+    },
+  }
 }
 
 // The original terminal predates the campaign chunk system. Gate only its
@@ -63,7 +116,43 @@ export function terminalCull(level) {
   }
 }
 
+// With software GL a cold scene can block for many seconds. Headless
+// Chromium accumulated gigabytes while pointer capture was pending over
+// that first draw. The normal canvas click is a separate native input path.
+// Never request a new lock asynchronously after the user gesture has expired.
+export function guardColdCapture(g,software) {
+  if (!software || !g.input?.requestLock || !g.renderer?.domElement?.requestPointerLock) return
+  const input=g.input, original=input.requestLock
+  let cold=false, deferred=false
+  function request(...args) {
+    if (g.game.state==='title' || g.game.state==='dead') cold=true
+    if (cold && !input.touch && !input.locked && input.mode==='lock') {
+      deferred=true
+      return
+    }
+    deferred=false
+    return original.apply(input,args)
+  }
+  input.requestLock=request
+  return {
+    enter(){cold=true},
+    rendered(){
+      if (!cold || !['playing','paused','intro'].includes(g.game.state)) return
+      cold=false
+      // The normal briefing close will request the lock in its own gesture.
+      // An immediate skip has no such later gesture. The first canvas click
+      // only captures the cursor and is consumed by the native input handler.
+      if (deferred && g.game.state==='playing' && !input.locked && input.mode==='lock') {
+        g.hud.message(input.describeMode(),4)
+      }
+      deferred=false
+    },
+    dispose(){if(input.requestLock===request)input.requestLock=original},
+  }
+}
+
 export function installGraphics(g, { getSettings, setSettings }) {
+  const actors = characterView(g,window.__lastHarborCampaign?.chapter3)
   const ui = panel(), frames = frameHistory(), cull = terminalCull(g.level)
   const spatial = collisionIndex(g.physics.boxes,new Set(g.backdrop?.colliders?.filter(box => box.surface === 'rubber')))
   // Attach once the campaign geometry is complete. Before then d3 uses its
@@ -89,6 +178,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
   const startQuality = getSettings().quality
   let override = Object.hasOwn(PRESETS,params.q) ? params.q : null
   const software = /SwiftShader|llvmpipe|Software Rasterizer|Microsoft Basic Render/i.test(renderer || '')
+  const capture = guardColdCapture(g,software)
   const resize = () => { lastDraw = -Infinity }
   const suspend = () => { lastStart = null; controller?.suspend(); resize() }
   function loading({ stage, completed, total, error, repair, warmup } = {}) {
@@ -105,6 +195,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
     }
   }
   function chapter({ chapter:id }) {
+    capture?.enter()
     pendingChapter = { chapter:id, checkpointMs:performance.now() }
     suspend()
   }
@@ -189,10 +280,11 @@ export function installGraphics(g, { getSettings, setSettings }) {
     if (gpu != null) lastGpu = gpu
     const distant = cull(g.camera?.position,active.terminalRange)
     if (distant) distant.visible = false
-    try { drawWorld(g.scene,draw,dt) } finally {
+    try { drawWorld(g.scene,draw,dt,actors) } finally {
       if (distant) distant.visible = true
       timer?.end()
     }
+    capture?.rendered()
     const end = performance.now()
     if (pendingChapter) {
       push(transitions,{...pendingChapter, checkpointToRenderMs:end - pendingChapter.checkpointMs, frameCpuMs:end - start})
@@ -244,6 +336,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
       g.events.off('game:state',suspend)
       g.events.off('campaign:save',chapter)
       timer?.clear()
+      capture?.dispose()
       probes?.dispose()
       if (g.physics.spatial === spatial) delete g.physics.spatial
       ui.root.remove()

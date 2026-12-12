@@ -41,6 +41,15 @@ function targetRegistry(g) {
   return registry
 }
 
+// The renderer borrows the same active registry as the hit-test adapter.
+// Include disabled actors and corpses when they are still drawn.
+export function forEachCharacter(g, visit) {
+  const registry = registries.get(g.enemies)
+  if (registry) for (const {instance,radii} of registry.targets) {
+    if (radii && instance.root.visible) visit(instance,radii)
+  }
+}
+
 export function installCharacterTarget(g, instance, { animation, clipFor = () => null, interruptOnHit = false, onChange = () => {}, onAttack = () => {}, onStop = () => {}, moveCapsule = (...args) => g.physics.moveCapsule(...args), canAttack = () => true, opponent = () => g.player } = {}) {
   const T=g.THREE, velocity=new T.Vector3(), direction=new T.Vector3(),events=[]
   let attack=null, attackOpponent=null, disposed=false, enabled=true

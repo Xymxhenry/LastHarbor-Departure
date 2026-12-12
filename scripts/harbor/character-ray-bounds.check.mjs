@@ -1,3 +1,4 @@
+import { characterView, drawWorld } from './graphics.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -57,4 +58,59 @@ test('a missed GLB skips the vertex scan and moving the skeleton into the ray re
     assert.equal(g.enemies.raycast(origin, direction, 10)?.enemy, target.actor)
     assert.equal(target.snapshot().raycast.meshRays, 1)
   } finally { target.dispose(); instance.dispose(); asset.dispose() }
+})
+
+test('each camera can cull animated models without leaking the render sphere into hit tests', async () => {
+  const asset=await load('infected'), instance=asset.createInstance(), {root,mesh,skeleton}=instance
+  const g={ THREE:T, enemies:{raycast:()=>null}, events:{on(){},off(){}}, scene:new T.Scene() }
+  const target=installCharacterTarget(g,instance)
+  const view=characterView(g), camera=new T.PerspectiveCamera(60,1,.1,100)
+  const frustum=new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
+  const point=new T.Vector3(), previous=mesh.boundingSphere
+  g.scene.add(root)
+  target.setEnabled(false)
+  try {
+    for (const z of [-10,10]) {
+      root.position.set(0,0,z)
+      root.rotation.y=1.4
+      root.scale.set(1,1.5,.7)
+      skeleton.bones[0].position.x+=.3
+      drawWorld(g.scene,()=>{
+        assert.equal(mesh.frustumCulled,true)
+        assert.equal(frustum.intersectsObject(mesh),z<0)
+        for(let i=0;i<mesh.geometry.attributes.position.count;i++) {
+          mesh.getVertexPosition(i,point)
+          if(!mesh.boundingSphere.containsPoint(point)) assert.fail('escaped rendered pose at vertex '+i)
+        }
+      },0,view)
+      assert.equal(mesh.frustumCulled,false)
+      assert.equal(mesh.boundingSphere,previous)
+    }
+    assert.throws(()=>drawWorld(g.scene,()=>{throw Error('lost')},0,view),/lost/)
+    assert.equal(mesh.frustumCulled,false)
+    assert.equal(mesh.boundingSphere,previous)
+    target.dispose()
+    drawWorld(g.scene,()=>assert.equal(mesh.frustumCulled,false),0,view)
+  } finally {target.dispose();instance.dispose();asset.dispose()}
+})
+
+test('only omit the crew during a draw when the entire berth lies beyond the chunk range',()=>{
+  const g={ THREE:T, scene:new T.Scene(), camera:new T.PerspectiveCamera() }
+  const roots=Array.from({length:4},()=>new T.Group())
+  g.scene.add(...roots)
+  roots[2].visible=false
+  const view=characterView(g,{worker:{root:roots[0]},sniper:{visual:{root:roots[1]}},
+    clearance:{members:roots.slice(2).map(root=>({visual:{root}}))}})
+  const visibility=()=>roots.map(r=>r.visible)
+  const saved=visibility()
+  g.camera.position.set(-120.5,1.6,-275.5)
+  assert.throws(()=>drawWorld(g.scene,()=>{
+    assert.deepEqual(visibility(),[false,false,false,false])
+    throw Error('context lost')
+  },0,view),/context lost/)
+  assert.deepEqual(visibility(),saved)
+  for (const [x,z] of [[-61,-190],[-45,-170],[-60,-110]]) {
+    g.camera.position.set(x,1.6,z)
+    drawWorld(g.scene,()=>assert.deepEqual(visibility(),saved),0,view)
+  }
 })
