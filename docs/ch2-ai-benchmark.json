@@ -1,0 +1,394 @@
+{
+  "baseCommit": "1223af90e56184be6d699243e467e33aa05d5d2e",
+  "platform": "Linux x86_64",
+  "scope": "Node CPU-only simulation, CH2 S1. Three fresh processes per build, plus one diagnostic full scan on modified code. See INFECTED-AI.md.",
+  "before": [
+    {
+      "node": "v24.24.0",
+      "indexed": false,
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11777,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 28.018,
+          "p50": 22.462,
+          "p95": 57.88,
+          "p99": 76.052
+        },
+        "threadMs": {
+          "mean": 27.875,
+          "p50": 23.998,
+          "p95": 55.927,
+          "p99": 76.03
+        },
+        "nativeQueries": 0,
+        "peakQueries": 0,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 3,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 2.673,
+          "p50": 1.831,
+          "p95": 2.803,
+          "p99": 37.534
+        },
+        "threadMs": {
+          "mean": 2.666,
+          "p50": 0,
+          "p95": 4.003,
+          "p99": 40
+        },
+        "nativeQueries": 168,
+        "peakQueries": 56,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 0,
+        "trackingPositions": 3
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "indexed": false,
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11777,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 84.784,
+          "p50": 87.906,
+          "p95": 128.726,
+          "p99": 169.59
+        },
+        "threadMs": {
+          "mean": 32.895,
+          "p50": 35.345,
+          "p95": 43.698,
+          "p99": 58.412
+        },
+        "nativeQueries": 0,
+        "peakQueries": 0,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 3,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 4.963,
+          "p50": 1.42,
+          "p95": 10.591,
+          "p99": 77.254
+        },
+        "threadMs": {
+          "mean": 2.186,
+          "p50": 0,
+          "p95": 4.008,
+          "p99": 34.472
+        },
+        "nativeQueries": 168,
+        "peakQueries": 56,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 0,
+        "trackingPositions": 3
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "indexed": false,
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11777,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 46.298,
+          "p50": 36.933,
+          "p95": 97.494,
+          "p99": 138.747
+        },
+        "threadMs": {
+          "mean": 32.38,
+          "p50": 28.131,
+          "p95": 55.986,
+          "p99": 90.009
+        },
+        "nativeQueries": 0,
+        "peakQueries": 0,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 3,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 6.515,
+          "p50": 2.226,
+          "p95": 18.056,
+          "p99": 89.007
+        },
+        "threadMs": {
+          "mean": 2.711,
+          "p50": 1.616,
+          "p95": 4.782,
+          "p99": 34.085
+        },
+        "nativeQueries": 168,
+        "peakQueries": 56,
+        "members": 12,
+        "heard": 1,
+        "pursuing": 0,
+        "trackingPositions": 3
+      }
+    }
+  ],
+  "after": [
+    {
+      "node": "v24.24.0",
+      "indexed": true,
+      "index": {
+        "builds": 1,
+        "queries": 5506,
+        "candidates": 3889513,
+        "allBoxes": 64745054,
+        "valid": true
+      },
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11759,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 5.2,
+          "p50": 3.862,
+          "p95": 13.485,
+          "p99": 24.133
+        },
+        "threadMs": {
+          "mean": 3.573,
+          "p50": 3.748,
+          "p95": 7.304,
+          "p99": 8.135
+        },
+        "nativeQueries": 13,
+        "peakQueries": 7,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 11,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 5.324,
+          "p50": 3.836,
+          "p95": 13.445,
+          "p99": 20.773
+        },
+        "threadMs": {
+          "mean": 3.321,
+          "p50": 3.721,
+          "p95": 6.366,
+          "p99": 8.004
+        },
+        "nativeQueries": 3,
+        "peakQueries": 2,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 0,
+        "trackingPositions": 0
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "indexed": true,
+      "index": {
+        "builds": 1,
+        "queries": 5506,
+        "candidates": 3889513,
+        "allBoxes": 64745054,
+        "valid": true
+      },
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11759,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 5.404,
+          "p50": 4.983,
+          "p95": 11.424,
+          "p99": 14.926
+        },
+        "threadMs": {
+          "mean": 4.67,
+          "p50": 4.001,
+          "p95": 8.001,
+          "p99": 11.574
+        },
+        "nativeQueries": 13,
+        "peakQueries": 7,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 11,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 6.343,
+          "p50": 3.642,
+          "p95": 10.352,
+          "p99": 87.476
+        },
+        "threadMs": {
+          "mean": 5.844,
+          "p50": 4,
+          "p95": 8.015,
+          "p99": 81.887
+        },
+        "nativeQueries": 3,
+        "peakQueries": 2,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 0,
+        "trackingPositions": 0
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "indexed": true,
+      "index": {
+        "builds": 1,
+        "queries": 5506,
+        "candidates": 3889513,
+        "allBoxes": 64745054,
+        "valid": true
+      },
+      "dt": 0.016666666666666666,
+      "seed": 4207,
+      "warmup": 30,
+      "boxes": 11759,
+      "outside": {
+        "phase": "outside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 2.875,
+          "p50": 2.848,
+          "p95": 4.167,
+          "p99": 8.071
+        },
+        "threadMs": {
+          "mean": 2.864,
+          "p50": 3.999,
+          "p95": 4.013,
+          "p99": 8
+        },
+        "nativeQueries": 13,
+        "peakQueries": 7,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 11,
+        "trackingPositions": 3
+      },
+      "inside": {
+        "phase": "inside",
+        "count": 120,
+        "elapsedMs": {
+          "mean": 2.716,
+          "p50": 2.505,
+          "p95": 3.415,
+          "p99": 11.997
+        },
+        "threadMs": {
+          "mean": 2.574,
+          "p50": 3.999,
+          "p95": 4.003,
+          "p99": 4.031
+        },
+        "nativeQueries": 3,
+        "peakQueries": 2,
+        "members": 12,
+        "heard": 9,
+        "pursuing": 0,
+        "trackingPositions": 0
+      }
+    }
+  ],
+  "afterWithoutSpatialIndex": {
+    "node": "v24.24.0",
+    "indexed": false,
+    "dt": 0.016666666666666666,
+    "seed": 4207,
+    "warmup": 30,
+    "boxes": 11759,
+    "outside": {
+      "phase": "outside",
+      "count": 120,
+      "elapsedMs": {
+        "mean": 91.996,
+        "p50": 79.544,
+        "p95": 174.153,
+        "p99": 492.098
+      },
+      "threadMs": {
+        "mean": 80.597,
+        "p50": 72,
+        "p95": 160.009,
+        "p99": 448.352
+      },
+      "nativeQueries": 13,
+      "peakQueries": 7,
+      "members": 12,
+      "heard": 9,
+      "pursuing": 11,
+      "trackingPositions": 3
+    },
+    "inside": {
+      "phase": "inside",
+      "count": 120,
+      "elapsedMs": {
+        "mean": 91.342,
+        "p50": 81.754,
+        "p95": 158.503,
+        "p99": 192.161
+      },
+      "threadMs": {
+        "mean": 78.654,
+        "p50": 70.995,
+        "p95": 110.394,
+        "p99": 164.826
+      },
+      "nativeQueries": 3,
+      "peakQueries": 2,
+      "members": 12,
+      "heard": 9,
+      "pursuing": 0,
+      "trackingPositions": 0
+    }
+  }
+}

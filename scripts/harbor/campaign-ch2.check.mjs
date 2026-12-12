@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { parse } from '@babel/parser'
 import { test } from 'node:test'
+import { spatialAdapter } from './graphics-adapters.mjs'
+import { collisionIndex } from './performance-spatial.mjs'
+import { CH2_BOOTH_ADAPTER } from './campaign-ch2-booth-adapter.mjs'
 
 export const CH2_STAGE = 'M2-B0.5'
 export const frozenB0 = JSON.parse(await fs.readFile(new URL('./fixtures/ch2-b0-coordinates.json', import.meta.url), 'utf8'))
@@ -13,9 +16,17 @@ export const frozenB0 = JSON.parse(await fs.readFile(new URL('./fixtures/ch2-b0-
 export function assertFrozenLayout(layout) {
   assert.equal(layout.CH2.stage,CH2_STAGE)
   for(const [key,actual] of Object.entries({bounds:layout.CH2.bounds,links:layout.CH2.links,routes:layout.CH2_ROUTES,
-    safeZones:layout.CH2_SAFE_ZONES,spawns:layout.CH2_SPAWNS,containers:layout.CH2_CONTAINERS}))
+    spawns:layout.CH2_SPAWNS}))
     assert.deepEqual(actual,frozenB0[key],`${key}: changed independently frozen B0 data from ${frozenB0.head}`)
-  assert.equal(layout.CH2_CONTAINERS.length,81)
+  // V1.1 changes exactly the three safe shells. Still pin all ordinary
+  // containers, all spawn/route coordinates and each shelter identity/centre.
+  assert.deepEqual(layout.CH2_CONTAINERS,frozenB0.containers.filter(c=>!c.safeZoneId))
+  assert.equal(layout.CH2_CONTAINERS.length,78)
+  const identity=({id,name,shellId,x,z,yaw})=>({id,name,shellId,x,z,yaw})
+  assert.deepEqual(layout.CH2_SAFE_ZONES.map(identity),frozenB0.safeZones.map(identity))
+  assert.deepEqual(layout.CH2_BOOTHS.map(b=>b.id),['safe-a','safe-b','safe-c'])
+  assert.ok(layout.CH2_BOOTHS.every(b=>b.name==='guard_booth'))
+  assert.deepEqual(layout.CH2_BOOTH,{length:4,width:2.8,post:.09,floor:.172,top:2.5,shutter:.16})
   for(const [id,old] of Object.entries(frozenB0.routes)){
     const route=layout.CH2_TRAVERSAL_ROUTES?.[id]
     assert.ok(route,`PENDING B0.5: missing actual CH2_TRAVERSAL_ROUTES.${id}`)
@@ -27,7 +38,11 @@ export function assertFrozenLayout(layout) {
 
 // Native Three/factories/physics with the same two audited nav-origin adapters
 // as campaign-m1. Materials are test doubles; this cannot accept visual quality.
-export async function nativeFixture() {
+// Use the shipping broad phase in the normal suite. Benchmarks may explicitly
+// request the untouched native solver (null) or provide their own adapter.
+export async function nativeFixture(options={}) {
+  const releasePhysics=!Object.hasOwn(options,'physicsAdapter')
+  const physicsAdapter=releasePhysics?spatialAdapter:options.physicsAdapter
   const bytes = await fs.readFile(new URL('../../几猫国产3A大作_V1-fable5.2.html', import.meta.url))
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '9e55b5200b088adaf8e1152da04efc0d3b25e236e6baf2dee96f81e23e084966')
   const html = bytes.toString(), source = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))
@@ -40,6 +55,18 @@ export async function nativeFixture() {
     start: d.init.start - start, end: d.init.end - start, value: d.id.name === 'Ya' ? '-164' : '-344',
   })))
   assert.equal(edits.length, 2)
+  if (physicsAdapter) {
+    const physics = nodes.find(n => n.type === 'FunctionDeclaration' && n.id.name === 'd3')
+    assert.ok(physics,'Missing native physics boundary')
+    edits.push({start:physics.start-start,end:physics.end-start,value:physicsAdapter(source.slice(physics.start,physics.end))})
+  }
+  const booth = nodes.find(n => n.type === 'FunctionDeclaration' && n.id.name === CH2_BOOTH_ADAPTER.scope)
+  let factory = source.slice(booth.start,booth.end)
+  for (const [before,after] of CH2_BOOTH_ADAPTER.replacements) {
+    assert.equal(factory.split(before).length,2,'Native booth factory boundary changed')
+    factory = factory.replace(before,after)
+  }
+  edits.push({start:booth.start-start,end:booth.end-start,value:factory})
   for (const edit of edits.sort((a,b) => b.start - a.start)) prefix = prefix.slice(0,edit.start) + edit.value + prefix.slice(edit.end)
   const native = vm.runInNewContext(`(()=>{${prefix};return {THREE:lt,props:Yg,physics:d3,context:ob,merge:By,player:x_}})()`,
     { console, performance, AbortController }, { timeout: 15000 })
@@ -66,6 +93,7 @@ export async function nativeFixture() {
       emissive:(color,intensity) => { const m=get(`emissive_${color}_${intensity}`);m.emissive.set(color);m.emissiveIntensity=intensity;return m } },
   }
   g.physics = native.physics(g)
+  if(releasePhysics)g.physics.spatial=collisionIndex(g.physics.boxes)
   g.physics.bounds.min.set(-160,0,-340)
   const props = native.props(g)
   g.props = { build(name,options) { calls.push({name,options});return props.build(name,options) } }
@@ -95,8 +123,9 @@ export function adaptLayout(layout) {
   assert.ok(CH2&&CH2_ROUTES&&CH2_SAFE_ZONES&&CH2_SPAWNS&&CH2_CONTAINERS&&chapter2Transform,
     `CH2 layout contract changed; adapt its actual exports: ${Object.keys(layout)}`)
   const point=(item,x,y,z)=>{const p=chapter2Transform(item,[x,y,z]);return {x:p[0],y:p[1],z:p[2]}}
+  const halfLength=item=>item.name==='guard_booth'?layout.CH2_BOOTH.length/2:(item.name==='container40'?12.19:6.06)/2
   const through=item=>{
-    const half=(item.name==='container40'?12.19:6.06)/2
+    const half=halfLength(item)
     // QA mapping for the actual three local cargo placements. Apertures are
     // tested separately; these chords exercise the real staggered aisle.
     const local=item.id==='open-maze'?[[-half-1.5,0,0],[-1.65,.172,.45],[0,.172,0],[1.65,.172,-.45],[half+1.5,0,0]]:
@@ -123,16 +152,18 @@ export function adaptLayout(layout) {
     safeZones:CH2_SAFE_ZONES.map(zone=>({id:zone.id,center:zone.position,bounds:zone.bounds,
       entrance:[zone.entrances[0].outside,zone.entrances[0].inside,zone.position,zone.entrances[1].inside,zone.entrances[1].outside]})),
     spawnPoints:CH2_SPAWNS.map(site=>({id:site.id,segment:Number(site.sectionId.at(-1)),position:site.position})),
-    openContainers:CH2_CONTAINERS.filter(item=>item.open).map(item=>({id:item.id,path:through(item),
+    openContainers:[...CH2_CONTAINERS.filter(item=>item.open),...layout.CH2_BOOTHS].map(item=>{
+      const side=item.name==='guard_booth'?1.5:2.5, reach=item.name==='guard_booth'?1.6:1.4
+      return {id:item.id,path:through(item),
       apertureRays:[-1,1].flatMap(end=>[false,true].flatMap(reverse=>[.4,1.3,2.2].flatMap(height=>
         [-.9,-.7,-.3,-.1,0,.1,.3,.7,.9].map(offset=>{
-          const half=(item.name==='container40'?12.19:6.06)/2
+          const half=halfLength(item)
           const inside=[end*(half-.25),height,offset],outside=[end*(half+.2),height,offset]
           return ray(item,...(reverse?[outside,inside]:[inside,outside]))
         })))),
-      solidRays:[ray(item,[-2.5,1.3,.9],[-2.5,1.3,1.4]),ray(item,[-2.5,1.3,-.9],[-2.5,1.3,-1.4]),
-        ray(item,[-2.5,2.3,0],[-2.5,2.8,0]),ray(item,[-2.5,.3,0],[-2.5,-.1,0])],
-      interiorPoint:point(item,0,.172,0)})),
+      solidRays:[ray(item,[-side,1.3,.9],[-side,1.3,reach]),ray(item,[-side,1.3,-.9],[-side,1.3,-reach]),
+        ray(item,[-side,2.3,0],[-side,2.8,0]),ray(item,[-side,.3,0],[-side,-.1,0])],
+      interiorPoint:point(item,0,.172,0)}}),
     obliqueEdges:[{id:edge.id,clearPath:[point(edge,-4.3,0,2.3),point(edge,4.3,0,2.3)],
       blockedRay:ray(edge,[0,1.3,2.3],[0,1.3,.7]),blockedPath:[point(edge,0,0,2.3),point(edge,0,0,.7)]}],
   }
@@ -164,7 +195,7 @@ export function validatePlan(plan) {
   assert.ok(plan.route[0].x<-60&&Math.abs(plan.route[0].z+285)<6,'Route must begin at the real five-to-yard mouth')
   assert.ok(plan.route.at(-1).x>-60&&Math.abs(plan.route.at(-1).z+190)<6,'Route must physically cross into Berth 6')
   for(const branch of plan.branches){assert.ok(branch.points.length>=3);branch.points.forEach(finite)}
-  assert.ok(plan.openContainers.length>=5,'Need cargo openings plus three real traversable safe shells')
+  assert.ok(plan.openContainers.length===6,'Need cargo openings plus three real traversable safe shells')
   assert.ok(plan.obliqueEdges.length>=1,'Need an oblique-edge collision probe')
   for(const box of plan.openContainers){
     assert.equal(box.apertureRays.length,108,`${box.id}: two ends/both directions/three heights/nine offsets required`)
@@ -310,8 +341,8 @@ if(isMain(import.meta.url)){
     const {layout,build}=await loadChapter2(),{g,T}=await nativeFixture(),layer=build(g)
     try{
       layer.root.updateMatrixWorld(true)
-      for(const box of layout.CH2_CONTAINERS.filter(box=>box.open)){
-        const half=(box.name==='container40'?12.19:6.06)/2
+      for(const box of [...layout.CH2_CONTAINERS.filter(box=>box.open),...layout.CH2_BOOTHS]){
+        const half=box.name==='guard_booth'?layout.CH2_BOOTH.length/2:(box.name==='container40'?12.19:6.06)/2
         // Native steel is front-sided: an outward-facing rear panel is invisible
         // to inside-only rays even when it still renders across a physical exit.
         for(const end of [-1,1])for(const reverse of [false,true])for(const height of [.4,1.3,2.2])for(const offset of [-.9,-.7,-.3,-.1,0,.1,.3,.7,.9]){
@@ -359,6 +390,10 @@ if(isMain(import.meta.url)){
       for(const name of ['root','chunks','lightSites','landmarks','interiorBoxes','snapshot','dispose'])assert.ok(layer[name],`Missing environment contract ${name}`)
       assert.equal(layer.root.parent,null,'Integration owner mounts environment')
       assert.ok(layer.chunks.length>0);assert.ok(layer.interiorBoxes.length>=2)
+      assert.equal(calls.filter(p=>p.name==='guard_booth'&&p.options.shelter).length,3)
+      assert.equal(layer.landmarks.filter(l=>l.source==='native-guard_booth').length,3)
+      assert.equal(layer.snapshot().colliders.filter(c=>c.boothId).length,12)
+      assert.equal(layer.snapshot().colliders.filter(c=>c.containerId?.startsWith('safe-')).length,0)
       assert.ok(calls.some(p=>p.name==='container40'));assert.ok(g.physics.boxes.length>1)
       for(const chunk of layer.chunks){
         assert.equal(chunk.root.position.length(),0);assert.ok([chunk.root.rotation.x,chunk.root.rotation.y,chunk.root.rotation.z].every(v=>v===0))
@@ -425,14 +460,14 @@ if(isMain(import.meta.url)){
         for(const height of [1.8,1.15])shellCapsule(g,box,ray,height)
         const from=new T.Vector3(ray.from.x,ray.from.y,ray.from.z),delta=new T.Vector3(ray.to.x-from.x,ray.to.y-from.y,ray.to.z-from.z)
         const hit=g.physics.raycast(from,delta.clone().normalize(),delta.length()),index=g.physics.boxes.indexOf(hit.box)
-        assert.ok(index>=0);g.physics.boxes.splice(index,1)
+        assert.ok(index>=0);g.physics.boxes.splice(index,1);g.physics.spatial?.invalidate()
         try{
           assert.equal(g.physics.boxes.includes(hit.box),false,'Fault injection did not remove the real shell collider')
           for(const height of [1.8,1.15]){
             assert.throws(()=>shellCapsule(g,box,ray,height),/capsule crossed (side wall|roof)/,`${box.id}: missing shell escaped capsule probe`)
             rejected++
           }
-        }finally{g.physics.boxes.splice(index,0,hit.box)}
+        }finally{g.physics.boxes.splice(index,0,hit.box);g.physics.spatial?.invalidate()}
         for(const height of [1.8,1.15])shellCapsule(g,box,ray,height)
       }
       assert.equal(rejected,36)

@@ -10,14 +10,14 @@ function fixture({consumed=false,ready=true}={}) {
   const types={'echo-lane-entered':'echoLaneEntered','exit-ammo-hint-handled':'exitAmmoHintHandled','safe-room-hint-shown':'safeRoomHintShown'}
   const hints=installChapter2Hints(g,{flags:()=>({...state}),emit:event=>{
     assert.equal(state[types[event.type]],false)
-    if(event.type==='safe-room-hint-shown')assert.equal(messages.at(-1)?.text,CH2_HINTS.safety,'activation event follows the actual HUD display')
+    if(event.type==='safe-room-hint-shown')assert.equal(messages.at(-1)?.text,CH2_HINTS.safety,'hint event follows the actual HUD display')
     state[types[event.type]]=true
   },exitConsumed:()=>consumed,blocked:()=>modal,safeReady:()=>ready})
   return {g,hints,state,messages,consume:()=>{consumed=true},modal:value=>{modal=value;events.emit('radio:line')}}
 }
 test('exact requested text; resume hint and physical aisle trigger are separate',()=>{
   assert.equal(CH2_HINTS.ammo,'弹药补给：身后的维护门旁仍有弹药补给点。如果刚才匆忙逃离，记得返回领取。靠近补给点按 E。')
-  assert.equal(CH2_HINTS.safety,'生存提示：黑箱堆场分为三段危险货道，每段尽头都有应急安全室。安全室内可补充弹药，感染者无法进入，也无法在室内攻击你。')
+  assert.equal(CH2_HINTS.safety,'绿色十字标记应急岗亭。按 E 开门，按住 Ctrl 蹲行进入，可躲避感染者并补充弹药。也可绕行。')
   const f=fixture();f.hints.update(100);assert.equal(f.messages.length,0)
   f.state.chapter2IntroRead=true;f.hints.update(.016)
   assert.deepEqual(f.messages,[{text:CH2_HINTS.ammo,seconds:7}]);assert.equal(f.state.safeRoomHintShown,false)
@@ -39,7 +39,7 @@ test('collecting the exit supply cancels its interrupted reminder before enterin
   f.g.player.pos.x=-65;f.hints.update(1)
   assert.equal(f.messages.filter(m=>m.text===CH2_HINTS.ammo).length,1,'collected ammo must never replay its old reminder')
   assert.equal(f.messages.at(-1).text,CH2_HINTS.safety)
-  assert.equal(f.state.safeRoomHintShown,true,'the normal aisle activation must still occur')
+  assert.equal(f.state.safeRoomHintShown,true,'the normal aisle hint must still occur')
 })
 test('collected exit supply also removes a reminder that is still visible',()=>{
   const f=fixture();f.state.chapter2IntroRead=true;f.hints.update(.016)

@@ -298,3 +298,15 @@ test('exit observes a grounded continuous plane crossing only; credentialless at
     assert.equal(r.sniper.target.actor.active,true);assert.equal(a.g.game.state,'playing')
   }finally{a.dispose()}
 })
+
+test('a one-metre jump into the blockade still requires the credential and advances once',()=>{
+  const a=fixture(),r=a.runtime
+  try {
+    a.enable()
+    const cross=()=>r.observeExit(v(-59.9,1,-110),v(-60.1,.98,-110))
+    assert.equal(cross(),false)
+    a.rescueWorker();a.press();r.conversation.complete()
+    assert.equal(cross(),true)
+    assert.equal(cross(),false)
+  }finally{a.dispose()}
+})

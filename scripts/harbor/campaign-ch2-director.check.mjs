@@ -37,7 +37,6 @@ function assertSeparated(members) {
 }
 function movementLimit(member,start,player) {
   const ai=member.ai.snapshot()
-  if(ai.state==='STAGGER')return ai.stagger.speed
   if(ai.state==='ATTACK')return tuning.lungeSpeed
   if(ai.state==='CHASE'){
     assert.ok(ai.pursuit.locked,'fast pursuit requires private tracking or actual visibility')
@@ -45,7 +44,7 @@ function movementLimit(member,start,player) {
     assert.equal(ai.pursuit.nominalSpeed,expected,'speed follows actual pre-step player distance, not approach offset')
     return ai.pursuit.nominalSpeed
   }
-  return ai.state==='INVESTIGATE'?tuning.investigateSpeed:ai.state==='WANDER'?tuning.walkSpeed:0
+  return ai.state==='INVESTIGATE'?tuning.investigateSpeed:['WANDER','RETURN','SEARCH'].includes(ai.state)?tuning.walkSpeed:0
 }
 function put(member,x,z,yaw=0){member.instance.root.position.set(x,0,z);member.instance.root.rotation.y=yaw;member.ai.reset()}
 const spec={clip:INFECTED_CLIPS['Lunge Attack'].index,duration:INFECTED_CLIPS['Lunge Attack'].duration,contactStart:0,contactEnd:.9,damage:15,range:1.65,lungeSpeed:2.4}
@@ -54,18 +53,53 @@ test('staged campaign enables twelve at a time and permanently retires all actor
   const f=fixture(null,{enabled:false,staged:true})
   try {
     const d=f.director,active=()=>d.members.filter(m=>m.target.actor.active).length
-    d.setEnabled(true);assert.equal(active(),12,'later sections must remain hidden until a physical room exit')
+    assert.equal(d.observePosition(v(-120,0,-190)),false,'no early activation outside the chapter')
+    d.setEnabled(true);assert.equal(active(),12,'validated yard gate starts S1 without any HUD message')
+    assert.equal(d.activateSection('ch2.s3'),false,'cannot manually punch a hole in the encounter sequence')
+    assert.equal(d.observePosition(v(-117.5,0,-264.01)),false)
+    assert.equal(d.observePosition(v(-50,0,-190)),false,'Berth 6 is outside the yard')
     assert.equal(d.activateSection('ch2.s4'),false)
-    assert.equal(d.activateSection('ch2.s2'),true);assert.equal(active(),24)
-    assert.equal(d.activateSection('ch2.s2'),false);assert.equal(d.activateSection('ch2.s3'),true);assert.equal(active(),36)
+    const original=d.members.map(m=>m.target.actor)
+    assert.equal(d.observePosition(v(-117.5,0,-264)),true);assert.equal(active(),24)
+    assert.equal(d.activateSection('ch2.s2'),false)
+    assert.equal(d.observePosition(v(-149,0,-259)),false,'maintenance branch does not duplicate the group')
+    assert.equal(d.observePosition(v(-120.5,0,-280)),false,'backtracking keeps S2')
+    assert.equal(d.observePosition(v(-117.5,0,-198.01)),false)
+    assert.equal(d.observePosition(v(-117.5,0,-198)),true);assert.equal(active(),36)
+    assert.ok(d.members.every((m,i)=>m.target.actor===original[i]))
+    assert.throws(()=>d.validateCapture({...d.capture(),activeSections:['ch2.s1','ch2.s3']}),/Invalid/)
     d.members[0].target.actor.damage(34,v(),v(1,0,0),'body');f.tick()
     const saved=d.capture();d.finish();assert.equal(active(),0)
     assert.ok(d.members.every(m=>!m.instance.root.visible&&!m.voice.snapshot().active))
     const completed=d.capture();d.setEnabled(true);f.tick(2);assert.equal(active(),0)
     d.restore(completed);assert.equal(active(),0);assert.equal(d.snapshot().finished,true)
     d.restore(saved);assert.equal(active(),36);assert.equal(d.members[0].target.actor.hp,166)
+    d.members[1].target.actor.damage(200,original[1].pos,v(1,0,0),'body');f.tick()
+    const afterDeath=d.capture()
+    for (const z of [-275,-250,-195,-270,-192]) assert.equal(d.observePosition(v(-119,0,z)),false)
+    assert.equal(original[1].alive,false)
+    d.restore(afterDeath);assert.equal(original[1].alive,false)
+    assert.equal(d.members.length,36)
     d.setEnabled(false);d.reset();assert.equal(d.snapshot().finished,false);assert.equal(active(),0)
     d.setEnabled(true);assert.equal(active(),12)
+  }finally{f.cleanup()}
+})
+
+test('a real sightline only wakes the next cohort within the connecting lane',()=>{
+  const f=fixture(null,{staged:true})
+  try {
+    const d=f.director
+    const view=(x,z)=>d.observePosition(v(x,0,z),v(x,1.68,z))
+    assert.equal(view(-124,-272),false,'no early trigger before the connector')
+    assert.equal(view(-107,-269),false,'the storage bank cannot unlock the next cohort')
+    const blocker=f.g.physics.addBox([-160,0,-265],[-60,3,-264.5])
+    assert.equal(view(-124,-269),false,'opaque wall blocks the preview')
+    f.g.physics.removeBox(blocker)
+    assert.equal(view(-124,-269),true)
+    assert.equal(view(-124,-269),false)
+    assert.equal(d.getMetrics().active,24)
+    assert.equal(view(-119,-201),true)
+    assert.equal(d.getMetrics().active,36)
   }finally{f.cleanup()}
 })
 
@@ -129,7 +163,7 @@ test('partial construction failure releases only owned resources and permits a c
   }finally{f.cleanup()}
 })
 
-test('actual GLB Hit remains the current one-shot while native crowd movement continues; lethal damage stops it',()=>{
+test('ordinary hits preserve the actual GLB Run loop and native pursuit; lethal damage stops both',()=>{
   const f=fixture()
   try{
     const a=f.director.members[0]
@@ -141,11 +175,11 @@ test('actual GLB Hit remains the current one-shot while native crowd movement co
       const before=a.target.actor.pos.clone(),mixer=a.animation.snapshot().mixerTime
       a.target.actor.damage(1,a.target.actor.pos,v(1,0,0),'body');f.tick()
       const animation=a.animation.snapshot(),ai=a.ai.snapshot()
-      assert.equal(animation.index,INFECTED_CLIPS.Hit.index);assert.equal(animation.loop,false)
-      assert.equal(ai.state,'STAGGER');assert.ok(ai.motion.moving)
-      assert.ok(Math.abs(distance(before,a.target.actor.pos)-speed*.9*.05)<.001)
+      assert.equal(animation.index,INFECTED_CLIPS.Run.index);assert.equal(animation.loop,true)
+      assert.equal(ai.state,'CHASE');assert.ok(ai.motion.moving)
+      assert.ok(Math.abs(distance(before,a.target.actor.pos)-speed*.05)<.001)
       assert.ok(Math.abs(animation.mixerTime-mixer-.05)<1e-8)
-      samples.push({position:ai.position,stagger:ai.stagger,animation})
+      samples.push({position:ai.position,pursuit:ai.pursuit,animation})
     }
     const before=a.target.actor.pos.clone()
     a.target.actor.damage(192,a.target.actor.pos,v(1,0,0),'body');f.tick(4)
@@ -178,6 +212,9 @@ test('three trackers privately pursue a hidden player; a live peer blocks first 
     }
     assert.ok(f.director.snapshot().crowd.attackWaits>0)
     peer.target.actor.damage(200,peer.target.actor.pos,v(1,0,0),'body')
+    // The blocked tracker may have sidestepped. Re-establish the intended
+    // two-metre range before measuring its first unblocked lunge.
+    f.player(tracker.target.actor.pos.x+2,tracker.target.actor.pos.z)
     for(let i=0;i<12 && !tracker.ai.snapshot().firstAttackStarted;i++)tracker.ai.update(.05)
     assert.equal(tracker.ai.snapshot().firstAttackStarted,true)
     assert.equal(tracker.voice.snapshot().kind,'attack');assert.equal(tracker.voice.snapshot().active,true)
@@ -185,7 +222,7 @@ test('three trackers privately pursue a hidden player; a live peer blocks first 
   }finally{f.cleanup()}
 })
 
-test('twelve credible perceptions choose distinct reachable approaches and real movement never overlaps; hidden peers receive no broadcast',()=>{
+test('twelve credible perceptions choose distinct reachable approaches and real movement never overlaps; hidden peers can independently hear a nearby impulse',()=>{
   const f=fixture()
   try {
     f.player(-100,-286)
@@ -207,8 +244,9 @@ test('twelve credible perceptions choose distinct reachable approaches and real 
     quiet.instance.root.rotation.y=-Math.PI/2
     f.g.events.emit('weapon:fire',{weapon:'pistol',origin:f.g.player.eye.clone(),dir:v(1,0,0)})
     f.tick(10)
-    assert.equal(quiet.ai.snapshot().lastSeen,null);assert.equal(quiet.ai.snapshot().lastHeard,null)
-    assert.equal(quiet.ai.snapshot().state,'WANDER')
+    assert.equal(quiet.ai.snapshot().lastSeen,null);assert.equal(quiet.ai.snapshot().lastHeard.kind,'gun')
+    assert.equal(quiet.ai.snapshot().state,'ALERT')
+    assert.equal(f.director.snapshot().alerts.received,0)
   }finally{f.cleanup()}
 })
 
@@ -382,7 +420,8 @@ test('full chapter sleep keeps hit surfaces and identity; damage wakes, trackers
     for(const y of [.6,.9,1.2]){const origin=m.target.actor.pos.clone().add(v(0,y,3));hit=f.g.enemies.raycast(origin,v(0,0,-1),5);if(hit?.enemy===m.target.actor)break}
     assert.equal(hit?.enemy,m.target.actor)
     m.target.actor.damage(15,hit.point,v(0,0,-1),'body');f.tick()
-    assert.equal(m.target.actor.hp,185);assert.equal(m.ai.snapshot().state,'STAGGER')
+    assert.equal(m.target.actor.hp,185);assert.equal(m.ai.snapshot().state,'WANDER')
+    assert.notEqual(m.animation.snapshot().index,INFECTED_CLIPS.Hit.index)
     assert.equal(d.snapshot().members.find(s=>s.id===m.spawn.id).sleeping,false)
     assert.equal(m.instance,instance);assert.equal(m.instance.skeleton,skeleton)
     // An ordinary pursuer must keep investigating its actual old memory even
@@ -407,14 +446,21 @@ test('full chapter alerts have local recipient/cooldown budgets and never relay 
     sender.ai.update(.05)
     for(const m of receivers)assert.equal(m.ai.snapshot().lastHeard,null)
     assert.equal(d.snapshot().alerts.received,0)
-    sender.instance.root.rotation.y=0;sender.ai.update(.05)
+    const caller=sender.target.actor.pos.toArray();sender.instance.root.rotation.y=0;sender.ai.update(.05)
     const alerted=receivers.filter(m=>m.ai.snapshot().lastHeard?.kind==='alert')
     assert.equal(alerted.length,2);assert.equal(d.snapshot().alerts.received,2)
-    for(const m of alerted)assert.deepEqual(m.ai.snapshot().lastHeard.position,f.g.player.pos.toArray())
+    for(const m of alerted){
+      assert.deepEqual(m.ai.snapshot().lastHeard.position,caller)
+      assert.notDeepEqual(m.ai.snapshot().lastHeard.position,f.g.player.pos.toArray())
+    }
     f.player(-40,-190);for(const m of alerted)m.ai.update(.05)
     assert.equal(d.snapshot().alerts.received,2,'received clues never rebroadcast')
     sender.ai.update(.05);assert.equal(d.snapshot().alerts.received,2,'sender cooldown')
     assert.equal(receivers[3].ai.snapshot().lastHeard,null)
+    for(const m of alerted){
+      for(let i=0;i<72;i++)m.ai.update(.05)
+      assert.equal(m.ai.snapshot().lastHeard,null,'local alert must expire')
+    }
   }finally{f.cleanup()}
 })
 
@@ -461,7 +507,16 @@ test('full real-world trackers keep private long goals and physically cross A/B 
   const f=fixture(null,{world:true}),report=[]
   try{
     const trackers=f.director.members.filter(m=>m.spawn.omniscientTracking)
-    const starts=trackers.map(m=>m.target.actor.pos.clone());f.tick(6)
+    const starts=trackers.map(m=>m.target.actor.pos.clone())
+    // Long plans share one slot per frame. Check that all nine receive a turn.
+    let deferred=0
+    for(let i=0;i<12;i++){
+      f.tick()
+      const metrics=f.director.getMetrics()
+      assert.ok(metrics.plans<=2);assert.ok(metrics.aiMs>=metrics.navMs)
+      deferred+=metrics.deferred
+    }
+    assert.ok(deferred>0)
     await fs.writeFile(new URL('../../artifacts/harbor/ch2-completion-2026-11-13/b1b-full-ai/full-trackers-diagnostic.json',import.meta.url),JSON.stringify(trackers.map((m,i)=>({id:m.spawn.id,start:starts[i].toArray(),ai:m.ai.snapshot()})),null,2)+'\n')
     for(const [i,m]of trackers.entries()){
       assert.equal(m.ai.snapshot().state,'CHASE');assert.ok(distance(starts[i],m.target.actor.pos)>.01,m.spawn.id)
@@ -503,5 +558,52 @@ test('selected twelve keeps its capture boundary and a disposed director remains
     d.reset();d.restore(saved);assert.equal(m.target.actor.hp,180)
     assert.equal(d.snapshot().alerts.enabled,false);assert.equal(d.snapshot().sleepCount,0)
     d.dispose();assert.equal(d.snapshot().disposed,true);assert.throws(()=>d.capture(),/disposed/)
+  }finally{f.cleanup()}
+})
+
+
+test('a nearby occluded impulse wakes a sleeping actor beyond the normal sleep radius',()=>{
+  const f=fixture(null)
+  try{
+    const member=f.director.members[2]
+    f.player(-100,-280);put(member,-100,-243)
+    physics.addBox(v(-162,0,-250),v(-60,4,-249),{surface:'metal'});physics.build()
+    f.tick()
+    assert.equal(member.ai.snapshot().sleeping,true)
+    f.g.events.emit('weapon:fire',{weapon:'pistol',origin:f.g.player.eye.clone(),dir:v(0,0,1)})
+    f.tick()
+    const heard=member.ai.snapshot()
+    assert.equal(heard.sleeping,false);assert.equal(heard.state,'ALERT')
+    assert.equal(heard.lastHeard.kind,'gun');assert.deepEqual(heard.lastHeard.position,f.g.player.pos.toArray())
+    assert.equal(heard.visible,false)
+    const metrics=f.director.getMetrics()
+    assert.equal(metrics.sleeping+metrics.active,36)
+    assert.ok(metrics.plans<=2 && metrics.navQueries>=0 && metrics.navQueries<=8 && metrics.navMs>=0 && metrics.aiMs>=metrics.navMs)
+  }finally{f.cleanup()}
+})
+
+test('visible player against a wall still has a reachable adjacent approach outside the inflated nav margin',()=>{
+  const f=fixture(null)
+  try{
+    const m=f.director.members.find(m=>!m.spawn.omniscientTracking)
+    for(const peer of f.director.members)if(peer!==m)peer.target.actor.damage(200,peer.target.actor.pos,v(1,0,0),'body')
+    physics.addBox(v(-1,0,-5),v(0,3,5));physics.build()
+    f.player(.4,0);put(m,5,0,Math.PI/2)
+    assert.equal(physics.nav.isWalkable(.4,0),false)
+    assert.equal(physics.nav.isWalkable(1.5,0),true)
+    assert.ok(physics.lineOfSight(v(5,1.5,0),f.g.player.eye))
+    const start=m.target.actor.pos.clone()
+    for(let i=0;i<40;i++){
+      const before=m.target.actor.pos.clone()
+      f.tick()
+      assert.ok(distance(before,m.target.actor.pos)<=.05*tuning.sprintSpeed+.0001)
+    }
+    const ai=m.ai.snapshot()
+    assert.ok(ai.visible)
+    assert.ok(ai.navigation.lastEndpoint)
+    const [x,,z]=ai.navigation.lastEndpoint
+    assert.ok(x>0 && physics.nav.isWalkable(x,z))
+    assert.ok(distance(start,m.target.actor.pos)>1)
+    assert.ok(physics.nav.isWalkable(m.target.actor.pos.x,m.target.actor.pos.z))
   }finally{f.cleanup()}
 })

@@ -88,7 +88,7 @@ test('CH4 ordinary patrols move without acquiring a hidden far player and use th
   }finally{Math.random=random;f.cleanup()}
 })
 
-test('assembled CH4: native chase, moving Hit, one-shot death and corpse persistence use the unchanged controller',async t=>{
+test('assembled CH4: native chase continues through hits, then death plays once and the corpse persists',async t=>{
   const f=await fixture({world:true})
   try{
     const a=f.director.members[0],start=a.target.actor.pos.clone()
@@ -102,8 +102,8 @@ test('assembled CH4: native chase, moving Hit, one-shot death and corpse persist
     for(let i=0;i<2;i++){
       const before=a.target.actor.pos.clone(),mixer=a.animation.snapshot().mixerTime
       a.target.actor.damage(1,a.target.actor.pos,f.v(1,0,0),'body');f.tick()
-      assert.equal(a.ai.snapshot().state,'STAGGER');assert.equal(a.animation.snapshot().index,INFECTED_CLIPS.Hit.index)
-      assert.ok(Math.abs(distance(before,a.target.actor.pos)-speed*.9*.05)<.001)
+      assert.equal(a.ai.snapshot().state,'CHASE');assert.equal(a.animation.snapshot().index,INFECTED_CLIPS.Run.index)
+      assert.ok(Math.abs(distance(before,a.target.actor.pos)-speed*.05)<.001)
       assert.ok(Math.abs(a.animation.snapshot().mixerTime-mixer-.05)<1e-8)
       assert.equal(f.g.physics.nav.isWalkable(a.target.actor.pos.x,a.target.actor.pos.z),true)
     }
@@ -115,7 +115,7 @@ test('assembled CH4: native chase, moving Hit, one-shot death and corpse persist
     assert.equal(f.emitted.filter(e=>e.name==='enemy:killed'&&e.data.enemy===a.target.actor).length,1)
     f.director.setEnabled(false);f.director.setEnabled(true);f.tick()
     assert.equal(a.target.actor.alive,false);assert.equal(f.director.members.length,5)
-    t.diagnostic(JSON.stringify({spawn:a.spawn.id,chase:chased.position,speed,hitSpeed:speed*.9,death:deathPosition.toArray()}))
+    t.diagnostic(JSON.stringify({spawn:a.spawn.id,chase:chased.position,speed,hitSpeed:speed,death:deathPosition.toArray()}))
   }finally{f.cleanup()}
 })
 

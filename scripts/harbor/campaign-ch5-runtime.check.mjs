@@ -79,6 +79,10 @@ async function fixture({intro=true}={}) {
 test('CH5 seam requires a local forward crossing of the original X=-40 opening and completed CH4 with credential',()=>{
   const p=(x,z=5,y=0)=>({x,y,z})
   assert.equal(crossedChapter5Entry(p(-40.1),p(-39.9)),true)
+  assert.equal(crossedChapter5Entry(p(-40.1),p(-40)),false)
+  assert.equal(crossedChapter5Entry(p(-40),p(-39.9)),true)
+  assert.equal(crossedChapter5Entry(p(-40.1,5,1),p(-39.9,5,.97)),true)
+  assert.equal(crossedChapter5Entry(p(-40.1,5,2),p(-39.9,5,2)),false)
   assert.equal(crossedChapter5Entry(p(-41,1),p(-39,4)),true,'Interpolate the actual seam point')
   for(const [a,b]of [[null,p(-39.9)],[p(-39.9),p(-40.1)],[p(-70),p(-39.9)],
     [p(-40.1,2),p(-39.9,2)],[p(-40.1,8),p(-39.9,8)],

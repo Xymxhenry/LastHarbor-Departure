@@ -40,7 +40,7 @@ export async function installCharacterBehaviorLab(g,equipment,{sectionId=null}={
   let elapsed=0,round=0,disposed=false
   const record=(type,data={})=>{records.push({type,time:g.game.run.time,round,...data});if(records.length>256)records.shift()}
   const point=p=>p?.toArray?.()??null
-  const names={WANDER:'游荡',ALERT:'警觉',CHASE:'追逐',INVESTIGATE:'调查声源/失联点',SEARCH:'搜索',ATTACK:'攻击',STAGGER:'受击',DEAD:'死亡'}
+  const names={WANDER:'游荡',ALERT:'警觉',CHASE:'追逐',INVESTIGATE:'调查声源/失联点',SEARCH:'搜索',ATTACK:'攻击',RETURN:'返回',DEAD:'死亡'}
   const panel=document.createElement('aside'),status=document.createElement('div'),controls=document.createElement('div'),style=document.createElement('style')
   panel.className='harbor-behavior-lab';panel.setAttribute('aria-label',label)
   status.className='body-5';controls.className='harbor-behavior-controls';panel.append(status,controls)

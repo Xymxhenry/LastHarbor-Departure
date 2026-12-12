@@ -1,8 +1,9 @@
 import { test,after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
-import { nativeFixture,loadChapter2 } from './campaign-ch2.check.mjs'
-import { CH2_SAFE_ZONES } from './campaign-ch2-layout.mjs'
+import { nativeFixture,loadChapter2,navPath } from './campaign-ch2.check.mjs'
+import { chapter2Depth,crossedChapter2Exit } from './campaign-ch2-encounters.mjs'
+import { CH2_SAFE_ZONES,CH2_TRAVERSAL_ROUTES as routes } from './campaign-ch2-layout.mjs'
 import { installChapter2SafeRooms,CH2_SAFE_ROOM_DOOR as dimensions } from './campaign-ch2-safe-rooms.mjs'
 import { createChapter2InfectedDirector } from './campaign-ch2-director.mjs'
 import { loadInfectedAsset } from './character-assets.mjs'
@@ -88,6 +89,113 @@ test('six actual apertures: closed/moving/open meshes, rays, native nav and both
   }finally{f.cleanup()}
 })
 
+// Continuous native capsule sweeps through the authored yard. Test input,
+// equipment and time are deterministic doubles. Combat is separately exercised
+// with the real GLB director below, so this is not a browser playthrough.
+test('native yard traversal reaches Berth 6 with all, no, only A, or only B visits',()=>{
+  const f=fixture()
+  try {
+    const lanes=[routes.s1.slice(1,-1),routes.s2.slice(1,-1),routes.s3.slice(1,-2)]
+    for(const visits of ['abc','','a','b']){
+      f.safe.reset();f.place(v(-61,0,-285.5))
+      const bands=new Set([1])
+      let exit=false
+      function reach(to,crouch=false) {
+        const from=f.g.player.pos
+        const result=walk(f.g,from,to,crouch?1.15:1.8,6)
+        assert.ok(Math.hypot(result.pos.x-to.x,result.pos.z-to.z)<.026,
+          `route ${visits} blocked at ${result.pos.toArray()} moving toward ${to.toArray()}`)
+        const depth=chapter2Depth(result.pos)
+        if(depth)bands.add(depth)
+        if(crossedChapter2Exit(from,result.pos))exit=true
+        f.place(result.pos,{crouch});f.tick(.05)
+      }
+      function activate(target){
+        f.g.player.forward.copy(target).sub(f.g.player.pos).setY(0).normalize()
+        assert.equal(f.press(),true,'fresh E at '+target.toArray())
+        f.release();f.tick(.8)
+      }
+      for(const [i,zone] of CH2_SAFE_ZONES.entries()){
+        for(const p of lanes[i])reach(v(p.x,p.y,p.z))
+        const [back,front]=zone.entrances,axis=zone.yaw?'z':'x',cross=zone.yaw?'x':'z'
+        const offset=(a,b=0)=>{const p=v(zone.x,0,zone.z);p[axis]+=a;p[cross]+=b;return p}
+        if(visits.includes(zone.id.at(-1))){
+          reach(offset(-3.2))
+          activate(center(back))
+          reach(offset(0),true)
+          assert.equal(f.safe.isSafe(f.g.player.pos),true)
+          activate(v(...f.safe.snapshot().rooms[i].station))
+          reach(offset(.8),true)
+          activate(center(front))
+          reach(offset(3.5),true)
+          assert.equal(f.safe.isSafe(f.g.player.pos),false)
+        }else{
+          reach(offset(-3.5));reach(offset(-3.5,3));reach(offset(3.5,3));reach(offset(3.5))
+        }
+      }
+      reach(v(-59.5,0,-190.5))
+      assert.equal(exit,true)
+      assert.deepEqual([...bands],[1,2,3])
+      for(const room of f.safe.capture().rooms){
+        const visited=visits.includes(room.id.at(-1))
+        assert.equal(room.entered,visited)
+        assert.equal(room.consumed,visited)
+        assert.equal(room.forwardExited,visited)
+      }
+    }
+  }finally{f.cleanup()}
+})
+
+test('closed A/B/C shutters leave legal standing bypasses, including the real Berth 6 crossing',()=>{
+  const f=fixture()
+  try {
+    const legs=[
+      [v(-120.5,0,-275.5),v(-120.5,0,-255.5)],
+      [v(-120.5,0,-208),v(-120.5,0,-190.5)],
+      [v(-70,0,-190.5),v(-59.5,0,-190.5)],
+    ]
+    for (const [index,[from,to]] of legs.entries()) {
+      // navPath checks the exact unsnapped endpoint and physically walks the
+      // complete route in 10 cm capsule steps against the live door bodies.
+      const route=navPath(f.g,from,to,CH2_SAFE_ZONES[index].id)
+      let crossed=false
+      const reached=new Set()
+      for (let i=1;i<route.length;i++) {
+        const a=route[i-1],b=route[i],count=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.1)
+        let last=a
+        for(let j=1;j<=count;j++){
+          const p=v(a.x+(b.x-a.x)*j/count,0,a.z+(b.z-a.z)*j/count)
+          assert.equal(f.safe.contains(p),null)
+          if(p.x<=-60)assert.ok(['ch2.s1','ch2.s2','ch2.s3'].some(id=>f.safe.allowsSectionSegment(id,p,p)),
+            'outdoor bypass should not be a protected strip: '+p.toArray())
+          reached.add(chapter2Depth(p))
+          if(crossedChapter2Exit(last,p))crossed=true
+          last=p
+        }
+      }
+      assert.equal(crossed,index===2)
+      assert.deepEqual([...reached],[[1,2],[2,3],[3,0]][index])
+    }
+    assert.ok(f.safe.capture().rooms.every(r=>!r.entered&&!r.consumed&&r.doors.every(d=>d.progress===0)))
+  }finally{f.cleanup()}
+})
+
+test('protection survives small movements at the lip and expires once the body clears it',()=>{
+  const f=fixture()
+  try {
+    for(const zone of CH2_SAFE_ZONES)for(const entrance of zone.entrances){
+      f.safe.reset();f.stateDoor(entrance.id,1)
+      const c=center(entrance),inward=v(entrance.inside.x,0,entrance.inside.z).sub(c).setY(0).normalize()
+      for(const [advance,expected] of [[-.6,false],[.25,true],[.04,true],[-.13,true],[.02,true],[-.43,false],[.04,false],[.15,true]]){
+        f.place(c.clone().addScaledVector(inward,advance).setY(advance<-.25?0:dimensions.floor),{crouch:true})
+        f.tick(.01)
+        assert.equal(f.safe.isSafe(f.g.player.pos),expected,entrance.id+' at '+advance)
+        if(expected)assert.equal(f.safe.canAttack(c.clone().addScaledVector(inward,-.65),f.g.player.pos),false)
+      }
+    }
+  }finally{f.cleanup()}
+})
+
 test('physical safety exits require the capsule to clear the forward door; opening, backward exits and restore do not activate a section',()=>{
   const f=fixture()
   try {
@@ -117,7 +225,7 @@ test('physical safety exits require the capsule to clear the forward door; openi
   }finally{f.cleanup()}
 })
 
-test('native player exits emit the section activation event even when crouch is released under the shutter',()=>{
+test('native player exits emit the optional visit event even when crouch is released under the shutter',()=>{
   const f=fixture()
   try {
     f.g.camera=new T.PerspectiveCamera();f.g.render=null
@@ -137,17 +245,58 @@ test('native player exits emit the section activation event even when crouch is 
       }
       assert.ok(f.g.player.pos[axis]>c[axis]+.8,'native player must really clear the exit')
       assert.equal(f.safe.capture().rooms.find(r=>r.id===zone.id).forwardExited,true,`${zone.id}: exit missing; ${JSON.stringify(trace)}`)
-      assert.equal(f.commits.filter(c=>c.event.kind==='exit'&&c.event.id===zone.id).length,1,'emit the actual exit once for the campaign activation callback')
+      assert.equal(f.commits.filter(c=>c.event.kind==='exit'&&c.event.id===zone.id).length,1,'emit the actual exit once for the visit callback')
       assert.equal(f.g.player.crouching,false,'native headroom clearance must restore standing')
     }
   }finally{f.cleanup()}
 })
 
-test('staged room cohorts keep their door side and physically retreat from an occupied room exit, including trackers and Hit',()=>{
+test('standing infected can take the legal exterior bypass around each closed booth',()=>{
+  const f=fixture()
+  try{
+    for(const [section,from,to] of [
+      ['ch2.s1',v(-120.5,0,-275.5),v(-118.5,0,-264.5)],
+      ['ch2.s2',v(-120.5,0,-208),v(-118.5,0,-198.5)],
+      ['ch2.s3',v(-70,0,-190.5),v(-61,0,-190.5)]
+    ]){
+      const allowsSegment=(start,end)=>f.safe.allowsSectionSegment(section,start,end)
+      const nav=createChapter2Navigation(f.g,{safeRooms:f.safe,allowsSegment})
+      try {
+        assert.equal(allowsSegment(from,to),false)
+        const route=nav.findPath(from,to)
+        assert.ok(route?.path.length>1,section)
+        let cursor=from
+        for(const step of route.path){
+          assert.ok(allowsSegment(cursor,step))
+          assert.ok(f.safe.allowsEnemySegment(cursor,step))
+          cursor=step
+        }
+        assert.ok(cursor.distanceTo(to)<.05)
+      }finally{nav.dispose()}
+    }
+  }finally{f.cleanup()}
+})
+
+test('staged room cohorts break tracking and physically retreat from each occupied booth despite impacts',()=>{
   const f=fixture(),bank={createVoice:()=>({play(){},update(){},stop(){},snapshot:()=>({}),dispose(){}})}
   const director=createChapter2InfectedDirector(f.g,{asset,bank,safeRooms:f.safe,staged:true})
   try {
-    director.activateSection('ch2.s2');director.activateSection('ch2.s3')
+    // A first visit precedes S2 activation. Dormant trackers must not snap
+    // to the player on the first unsheltered frame after restore.
+    const initial=CH2_SAFE_ZONES[0]
+    f.place(v(initial.x,dimensions.floor,initial.z));director.syncProtection()
+    const entry=director.capture();director.restore(entry)
+    assert.deepEqual(entry.activeSections,['ch2.s1'])
+    const dormant=director.members.find(m=>m.spawn.sectionId==='ch2.s2'&&m.spawn.omniscientTracking)
+    assert.equal(dormant.target.actor.active,false)
+    assert.equal(dormant.ai.snapshot().tracking,false)
+    f.place(v(initial.x,0,initial.z+3.1))
+    assert.equal(director.observePosition(f.g.player.pos),true)
+    director.update(.05)
+    assert.equal(dormant.target.actor.active,true)
+    assert.equal(dormant.ai.snapshot().trackingPosition,null)
+    assert.equal(dormant.ai.snapshot().lastHeard,null)
+    director.activateSection('ch2.s3')
     for(const [index,doorIndex,sectionId] of [[0,0,'ch2.s1'],[0,1,'ch2.s2'],[1,0,'ch2.s2'],[1,1,'ch2.s3'],[2,0,'ch2.s3']]){
       const zone=CH2_SAFE_ZONES[index],entrance=zone.entrances[doorIndex],c=center(entrance)
       const axis=zone.yaw?'z':'x',side=doorIndex?1:-1,member=director.members.find(m=>m.spawn.sectionId===sectionId&&m.spawn.omniscientTracking)
@@ -156,13 +305,15 @@ test('staged room cohorts keep their door side and physically retreat from an oc
       member.target.actor.damage(1,member.target.actor.pos,v(1,0,0),'body')
       for(let i=0;i<100;i++){director.update(.05);assert.ok(f.safe.allowsSectionSegment(sectionId,member.target.actor.pos,member.target.actor.pos))}
       const clearance=(member.target.actor.pos[axis]-c[axis])*side
-      assert.ok(clearance>=3.2,`${entrance.id}: waiting infected is only ${clearance}m from the doorway`)
+      assert.ok(clearance>=3.2,`${entrance.id}: retreating infected is only ${clearance}m from the doorway`)
       assert.equal(f.g.player.health,health);assert.equal(member.target.snapshot().attack,null)
       assert.equal(member.target.actor.hp,199)
       const wrongSide=c.clone();wrongSide[axis]-=side*5
       assert.equal(f.safe.allowsSectionSegment(sectionId,member.target.actor.pos,wrongSide),false)
-      const approach=f.safe.sectionApproach(sectionId,wrongSide)
-      assert.ok((approach[axis]-c[axis])*side>0,'an old cohort never targets the other exit')
+      const ai=member.ai.snapshot()
+      assert.equal(ai.protectedTarget,true);assert.equal(ai.tracking,false)
+      assert.equal(ai.lastSeen,null);assert.equal(ai.lastHeard,null);assert.equal(ai.trackingPosition,null)
+      if(ai.goal)assert.ok(f.safe.allowsSectionSegment(sectionId,member.target.actor.pos,v(...ai.goal)))
       member.target.restoreState({hp:200,alive:true});member.target.actor.pos.set(member.spawn.position.x,0,member.spawn.position.z);member.ai.reset()
     }
     const saved=director.capture();director.restore(saved);assert.deepEqual(director.capture().activeSections,saved.activeSections)
@@ -193,10 +344,10 @@ test('safe entry requires supported actual feet; all three supplies refill owned
   try{
     for(const [index,zone] of CH2_SAFE_ZONES.entries()){
       f.slots.rifle.ammo=7;f.slots.rifle.reserve=3
-      f.place(v(zone.x,.172,zone.z));f.g.player.vel.x=1;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
+      f.place(v(zone.x,.172,zone.z));f.g.player.vel.x=1;f.g.player.onGround=false;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
       f.g.player.vel.set(0,0,0);f.g.player.onGround=false;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
       f.g.player.onGround=true;f.g.player.pos.y=0;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
-      f.place(v(zone.x,.172,zone.z));f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,true)
+      f.place(v(zone.x,.172,zone.z));f.g.player.vel.x=1;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,true,'a moving player with supported feet has visited')
       const station=v(...f.safe.snapshot().rooms[index].station);f.place(v(zone.x,.172,zone.z),{facing:station})
       assert.equal(f.press(),true);assert.equal(f.press(),false)
       const expected=[12,30,42][index];assert.equal(f.slots.pistol.reserve,expected)
@@ -253,7 +404,7 @@ test('illegal E, repeated same-frame calls, held E, behind/wall/range/pause/deat
   }finally{f.cleanup()}
 })
 
-test('real full36 GLB director: moving gates stop chase/lunge/Hit/crowd, contacts cannot enter or hurt inside, external records and restore first tick remain independent',()=>{
+test('real full36 GLB director breaks pursuit, blocks contacts and preserves shelter protection through restore',()=>{
   const f=fixture(),bank={createVoice:()=>({play(){},update(){},stop(){},snapshot:()=>({}),dispose(){}})}
   const director=createChapter2InfectedDirector(f.g,{asset,bank,safeRooms:f.safe})
   try{
@@ -274,10 +425,15 @@ test('real full36 GLB director: moving gates stop chase/lunge/Hit/crowd, contact
         f.place(outer.clone().addScaledVector(toward,.2));const beganOutside=member.target.beginAttack(spec);if(progress===1)assert.equal(beganOutside,true,`${entrance.id}: pre-entry lunge never began`);f.place(inner,{crouch:true})
         const afterOutside=f.g.player.health
         member.target.update(.25);assert.equal(f.g.player.health,afterOutside)
-        director.update(.05);assert.equal(member.ai.snapshot().state,'CHASE')
+        director.update(.05)
+        assert.equal(member.ai.snapshot().state,'RETURN');assert.equal(member.target.snapshot().attack,null)
+        assert.equal(member.ai.snapshot().trackingPosition,null)
+        f.g.events.emit('weapon:fire',{weapon:'pistol',origin:f.g.player.eye.clone(),dir:v(0,0,1)})
         actor.damage(1,actor.pos,v(1,0,0),'body')
         const start=actor.pos.clone();for(let i=0;i<8;i++){director.update(.05);assert.equal(f.safe.contains(actor.pos),null)}
-        assert.equal(actor.hp,199);assert.equal(actor.alive,true);assert.equal(member.ai.snapshot().stagger.from,'CHASE');assert.ok(actor.pos.distanceTo(start)<=6.4*.4+.001)
+        assert.equal(actor.hp,199);assert.equal(actor.alive,true);assert.equal(member.ai.snapshot().lastHeard,null);assert.ok(actor.pos.distanceTo(start)<=1.1*.4+.001)
+        assert.equal(member.ai.snapshot().lastSeen,null);assert.equal(member.ai.snapshot().attack,null)
+        assert.equal(member.ai.snapshot().tracking,false)
         assert.equal(f.g.player.health,afterOutside)
         const saved=json(director.capture()),safeSaved=json(f.safe.capture()),inventory=json(f.slots)
         f.safe.restore(safeSaved);director.restore(saved);director.update(.05)
@@ -291,7 +447,9 @@ test('real full36 GLB director: moving gates stop chase/lunge/Hit/crowd, contact
     // shutter even though native 2D nav permits the crouched player's passage.
     const z=CH2_SAFE_ZONES[0],e=z.entrances[0];f.stateDoor(e.id,1)
     const nav=createChapter2Navigation(f.g,{safeRooms:f.safe}),from=v(e.outside.x,0,e.outside.z),to=v(e.inside.x,.172,e.inside.z)
-    assert.equal(nav.findPath(from,to),null);const approach=f.safe.enemyApproach(from,to);assert.ok(approach);assert.equal(f.safe.contains(approach),null);assert.ok(nav.findPath(from,approach));nav.dispose()
+    assert.equal(nav.findPath(from,to),null)
+    assert.equal(f.safe.allowsEnemySegment(from,to),false)
+    assert.equal('waitingPoint' in f.safe,false);nav.dispose()
   }finally{director.dispose();f.cleanup()}
 })
 
@@ -302,8 +460,10 @@ test('optional standing planner respects gate state and retains default diagnost
     f.stateDoor(entrance.id,1)
     assert.ok(plain.findPath(from,to),'unconfigured diagnostic retains native 2D route')
     assert.equal(protectedNav.findPath(from,to),null,'standing infected cannot follow crouch-only passage')
-    const apron=f.safe.enemyApproach(from,to)
-    assert.ok(protectedNav.findPath(from,apron),'private known target still has an exterior approach')
+    assert.equal(f.safe.nearShelter(from),true)
+    assert.equal(f.safe.nearShelter(from,0),false)
+    assert.equal(f.safe.allowsEnemySegment(to,to),false,'a stationary enemy inside a booth is invalid')
+    assert.equal('enemyApproach' in f.safe,false,'no automatic waiting point for occupied booths')
     assert.equal(f.g.physics.nav.findPath,nativeFind);assert.equal(f.g.physics.nav._grid().cell,.5)
     f.stateDoor(entrance.id,0);assert.equal(f.g.physics.nav.clearLine(from,to),false)
     f.stateDoor(entrance.id,1);assert.ok(plain.findPath(from,to),'live validation does not retain a stale closed door')

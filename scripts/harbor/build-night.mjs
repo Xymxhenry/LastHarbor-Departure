@@ -1,3 +1,4 @@
+import { CH2_BOOTH_ADAPTER } from './campaign-ch2-booth-adapter.mjs'
 import fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { parse } from '@babel/parser'
@@ -87,7 +88,7 @@ function visit(node, scope = '') {
     edits.push({name:'x_.campaignMotion',start:result.start,end:result.start,value:CAMPAIGN_PLAYER_BRIDGE})
   }
   if (node.type === 'FunctionDeclaration') {
-    const adapter=CH5_NATIVE_ADAPTERS.find(a=>a.scope===node.id?.name)
+    const adapter=[CH2_BOOTH_ADAPTER,...CH5_NATIVE_ADAPTERS].find(a=>a.scope===node.id?.name)
     if(adapter)campaignTextEdit(node,adapter.name,adapter.replacements)
   }
   if (scope === 'fR' && node.type === 'CallExpression' && node.arguments[0]?.value === 'gate_arm') campaignEdit(node.arguments[4], 'entranceArm', '{seed:2}', `(${campaignAny}?{seed:2,open:1}:{seed:2})`)
@@ -297,8 +298,8 @@ function visit(node, scope = '') {
   }
 }
 visit(ast)
-if (campaignEdits.size !== 36) throw Error(`Missing campaign adapters: ${campaignEdits.size}`)
-if (new Set(edits.filter(e => !e.name.startsWith('story.')).map(e => e.name)).size !== 57 || edits.filter(e => e.name === 'identity.menu').length !== 2) throw Error('Ambiguous adaptation boundaries')
+if (campaignEdits.size !== 37) throw Error(`Missing campaign adapters: ${campaignEdits.size}`)
+if (new Set(edits.filter(e => !e.name.startsWith('story.')).map(e => e.name)).size !== 58 || edits.filter(e => e.name === 'identity.menu').length !== 2) throw Error('Ambiguous adaptation boundaries')
 for (const name of new Set(edits.filter(e => !e.name.startsWith('story.')).map(e => e.name))) {
   if (edits.filter(e => e.name === name).length !== (name === 'identity.menu' ? 2 : 1)) throw Error(`Duplicate adapter: ${name}`)
 }

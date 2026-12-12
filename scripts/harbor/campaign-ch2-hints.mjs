@@ -2,7 +2,7 @@ import { containsM1Sector } from './campaign-layout.mjs'
 
 export const CH2_HINTS = Object.freeze({
   ammo: '弹药补给：身后的维护门旁仍有弹药补给点。如果刚才匆忙逃离，记得返回领取。靠近补给点按 E。',
-  safety: '生存提示：黑箱堆场分为三段危险货道，每段尽头都有应急安全室。安全室内可补充弹药，感染者无法进入，也无法在室内攻击你。',
+  safety: '绿色十字标记应急岗亭。按 E 开门，按住 Ctrl 蹲行进入，可躲避感染者并补充弹药。也可绕行。',
 })
 
 // One native HUD message slot. Persistent once-per-run facts belong to the
@@ -50,7 +50,7 @@ export function installChapter2Hints(g, { flags, emit, exitConsumed, blocked, sa
       if (!exitConsumed()) show('ammo', 7)
       return
     }
-    // A queued hint must not activate infected after the player has returned
+    // Do not show a queued safety hint after the player has returned
     // to the lit CH1 supplies or is still beside the maintenance doorway.
     if (flags().echoLaneEntered && !state.safeRoomHintShown && p.x<=-64 && containsM1Sector('blackbox-yard',p) && safeReady()) {
       show('safety', 9); emit({type:'safe-room-hint-shown'})

@@ -199,6 +199,11 @@ test('completion requires native movement through the passable rising gate and r
     assert.equal(r.observeExit(previous,g.player.pos),true)
     assert.equal(f.flags().gatePhysicallyOpen,true);assert.equal(f.flags().chapter4Completed,true)
     assert.equal(f.state().status,'completed');assert.equal(r.reinforcements.snapshot().retired,true)
+    const finished=json(r.capture())
+    assert.doesNotThrow(()=>r.validateEntry(finished,f.flags()))
+    finished.ammo.cooldownRemaining=16
+    assert.throws(()=>r.validateEntry(finished,f.flags()),/ammunition/)
+    assert.equal(r.ammo.capture().cooldownRemaining,0)
     assert.equal(r.reinforcements.snapshot().live,0);assert.equal(r.enemies.snapshot().finished,true)
     assert.equal(g.hud.prompt,null);assert.equal(f.radios.length,0)
     assert.equal(r.observeExit(previous,g.player.pos),false)
@@ -278,4 +283,16 @@ test('CH2 and CH4 share target ownership and release resources and native collis
     }finally{ch4.dispose();ch2.dispose()}
     f.cleanup({allowPassthrough:order==='chapter2-first'})
   }
+})
+
+test('a jump through the fully lifted security gate completes CH4 only with actual headroom',()=>{
+  const f=fixture(),r=f.runtime,z=CH4.gate.position.z
+  try {
+    f.start();f.tick(59.99);f.tick(.01);f.tick(1.6)
+    const cross=()=>r.observeExit(v(-70,1,z-.1),v(-70,.98,z+.1))
+    assert.equal(cross(),false)
+    f.tick(3)
+    assert.equal(cross(),true)
+    assert.equal(cross(),false)
+  }finally{f.dispose()}
 })

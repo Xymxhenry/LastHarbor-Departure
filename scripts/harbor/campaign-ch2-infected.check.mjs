@@ -22,7 +22,7 @@ const playerSource=body.flatMap(node=>{
 const nativePlayer=Function('W','In',`${playerSource};return x_`)(T.Vector3,T.Euler)
 const spawn=CH2_SPAWNS[1],v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 
-function fixture({realPlayer=false,mode='ordinary',canAttack=()=>true}={}) {
+function fixture({realPlayer=false,mode='ordinary',canAttack=()=>true,canSense=()=>true}={}) {
   for(const box of [...physics.boxes])physics.removeBox(box)
   physics.build()
   const listeners=new Map(),emitted=[],plays=[],voices=[]
@@ -56,7 +56,7 @@ function fixture({realPlayer=false,mode='ordinary',canAttack=()=>true}={}) {
     else {g.player.pos.copy(position);g.player.eye.copy(position).y+=1.68}
   }
   placePlayer(0,7) // Behind the native -Z character facing.
-  const ai=createChapter2Infected(g,{spawn:{...spawn,mode},instance,animation,target,voice})
+  const ai=createChapter2Infected(g,{spawn:{...spawn,mode},instance,animation,target,voice,canSense})
   const tick=(count=1,dt=.05)=>{for(let i=0;i<count;i++){g.game.run.time+=dt;ai.update(dt)}}
   const step=(dx=0,dz=-.1)=>{
     g.player.pos.add(v(dx,0,dz));g.player.eye.copy(g.player.pos).y+=1.68
@@ -152,7 +152,7 @@ test('successful immediate lethal start unlocks tracker once without resurrectin
   }finally{f.cleanup()}
 })
 
-test('Hit retains near/far pursuit speed at ninety percent without compounding repeated damage',()=>{
+test('nonlethal impacts preserve near/far pursuit speed through repeated damage',()=>{
   for(const distance of [4.8,9]){
     const f=fixture()
     try{
@@ -163,16 +163,16 @@ test('Hit retains near/far pursuit speed at ninety percent without compounding r
       for(let i=0;i<6;i++){
         f.target.actor.damage(1,v(),v(),'body')
         const before=f.root.position.clone();f.tick()
-        assert.equal(f.ai.snapshot().state,'STAGGER')
-        assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
-        assert.ok(Math.abs(f.root.position.distanceTo(before)-speed*.9*.05)<.001,'Hit retains the pre-hit nominal speed without compounding slowdown')
+        assert.equal(f.ai.snapshot().state,'CHASE')
+        assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Run.index)
+        assert.ok(Math.abs(f.root.position.distanceTo(before)-speed*.05)<.001,'ordinary damage leaves the pursuit clock and speed intact')
       }
       assert.equal(f.counts().updates,f.counts().targetUpdates)
     }finally{f.cleanup()}
   }
 })
 
-test('Hit uses nominal investigate/wander speed, refreshes honest perception, and never invents a hidden target',()=>{
+test('nonlethal damage preserves investigate/wander speed and never invents a hidden target',()=>{
   for(const mode of ['INVESTIGATE','WANDER','UNINFORMED']){
     const f=fixture()
     try{
@@ -181,14 +181,14 @@ test('Hit uses nominal investigate/wander speed, refreshes honest perception, an
       assert.equal(f.ai.snapshot().state,mode==='UNINFORMED'?'WANDER':mode)
       const before=f.root.position.clone(),known=f.ai.snapshot().lastHeard
       f.target.actor.damage(1,v(),v(),'body');f.tick()
-      const snap=f.ai.snapshot(),speed=mode==='INVESTIGATE'?1.8*.9:mode==='WANDER'?1.1*.9:0
-      assert.equal(snap.state,'STAGGER');assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
+      const snap=f.ai.snapshot(),speed=mode==='INVESTIGATE'?1.8:mode==='WANDER'?1.1:0
+      assert.equal(snap.state,mode==='UNINFORMED'?'WANDER':mode);assert.notEqual(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
       assert.ok(Math.abs(f.root.position.distanceTo(before)-speed*.05)<.001,mode)
       assert.equal(snap.lastSeen,null);assert.deepEqual(snap.lastHeard,known);assert.equal(snap.trackingPosition,null)
       if(mode==='UNINFORMED')assert.equal(snap.goal,null)
-      // Credible stationary vision still updates while the full Hit is playing.
+      // Credible stationary vision still updates after the impact.
       f.root.rotation.y=0;f.placePlayer(0,-7);f.tick()
-      assert.ok(f.ai.snapshot().lastSeen);assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
+      assert.ok(f.ai.snapshot().lastSeen);assert.notEqual(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
     }finally{f.cleanup()}
   }
 })
@@ -200,8 +200,8 @@ test('Hit obeys a real capsule wall and lethal damage stops immediately without 
     const {x,z}=f.root.position
     f.box([x-5,0,z-1],[x+5,3,z-.8],{noNav:true})
     f.target.actor.damage(1,v(),v(),'body');f.tick(24)
-    assert.equal(f.ai.snapshot().state,'STAGGER');assert.equal(f.ai.snapshot().motion.moving,false)
-    assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
+    assert.equal(f.ai.snapshot().state,'INVESTIGATE');assert.equal(f.ai.snapshot().motion.moving,false)
+    assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Idle.index)
     assert.ok(f.root.position.z>=z-.8+.32-1e-6)
     const position=f.root.position.clone();f.target.actor.damage(199,v(),v(),'body');f.tick(10)
     assert.equal(f.ai.snapshot().state,'DEAD');assert.equal(f.ai.snapshot().attack,null)
@@ -219,7 +219,7 @@ test('tracker stays silent through Hit/pause/rejected starts, unlocks only succe
     assert.equal(f.ai.snapshot().lastSeen,null);assert.equal(f.ai.snapshot().lastHeard,null)
     assert.deepEqual(f.ai.snapshot().trackingPosition,f.g.player.pos.toArray());assert.equal(f.voices.length,0)
     f.target.actor.damage(1,v(),v(),'body');f.tick()
-    assert.equal(f.ai.snapshot().state,'STAGGER');assert.equal(f.ai.snapshot().silent,true)
+    assert.equal(f.ai.snapshot().state,'CHASE');assert.equal(f.ai.snapshot().silent,true)
     f.g.game.state='paused';f.g.events.emit('game:state',{state:'paused'});f.tick(4)
     assert.equal(f.ai.snapshot().firstAttackStarted,false);assert.equal(f.voices.length,0)
     f.g.game.state='playing';f.g.events.emit('game:state',{state:'playing'});f.tick(40)
@@ -231,7 +231,7 @@ test('tracker stays silent through Hit/pause/rejected starts, unlocks only succe
     assert.equal(begun.firstAttackStarted,true);assert.equal(begun.silent,false);assert.ok(begun.attack)
     assert.equal(f.voices.at(-1).kind,'attack');assert.equal(f.g.player.health,85)
     f.tick(10);assert.equal(f.g.player.health,85,'one action contacts at most once')
-    // Interrupt after the action begins: silence must remain unlocked forever in this run.
+    // Hit after the action begins: silence must remain unlocked forever in this run.
     f.target.actor.damage(1,v(),v(),'body');f.tick();assert.equal(f.ai.snapshot().firstAttackStarted,true)
     f.placePlayer(0,20);f.g.player.crouching=true;f.tick(42)
     assert.equal(f.ai.snapshot().state,'CHASE');assert.equal(f.ai.snapshot().silent,false)
@@ -323,8 +323,8 @@ test('fluidity: fresh sound during an investigation resumes action without an Al
   }finally{f.cleanup()}
 })
 
-test('ordinary hearing uses real event position, <=10m boundary, motion, grounded/quiet and native steel LOS',()=>{
-  for(const [distance,accepted] of [[9.999,true],[10,true],[10.001,false],[12,false]]) {
+test('walking uses real cadence, the 20m boundary, actual motion and steel attenuation',()=>{
+  for(const [distance,accepted] of [[19.999,true],[20,true],[20.001,false],[12,true]]) {
     const f=fixture()
     try{f.placePlayer(0,distance+.1);f.ai.reset();f.step()
       assert.equal(!!f.ai.snapshot().lastHeard,accepted,`step distance ${distance}`)
@@ -356,23 +356,23 @@ test('ordinary hearing uses real event position, <=10m boundary, motion, grounde
   }finally{f.cleanup()}
 })
 
-test('actual native player produces cadence; bounds-held keys and camera do not create AI hearing; sprint stays <=10m',t=>{
+test('actual native player produces cadence; bounds-held keys and camera do not create AI hearing; crouching, walking and sprint have independent effective ranges',t=>{
   const counts={}
-  for(const mode of ['walk','sprint','crouch','idle','bound','sprint-outside']) {
+  for(const mode of ['walk','sprint','crouch','crouch-near','walk-far','sprint-far','idle','bound','sprint-outside']) {
     const f=fixture({realPlayer:true})
     try{
-      f.placePlayer(0,mode==='sprint-outside'?24:7)
+      f.placePlayer(0,mode==='sprint-outside'?43:mode.endsWith('far')?27:mode==='crouch-near'?4:mode==='crouch'?10:7)
       if(mode==='bound') {
         // Native player bounds clamp occurs after capsule; vel/speed remain nonzero.
         physics.bounds.max.z=f.g.player.pos.z+.4
         f.g.player.yaw=Math.PI
       }
       f.ai.reset();f.g.input.move.y=['idle'].includes(mode)?0:1
-      f.g.input.sprint=mode.startsWith('sprint');f.g.input.crouch=mode==='crouch'
+      f.g.input.sprint=mode.startsWith('sprint');f.g.input.crouch=mode.startsWith('crouch')
       if(mode==='idle')f.g.input.look.dx=.01
       for(let i=0;i<28;i++){f.g.player.update(.05);f.tick()}
       const result=f.ai.snapshot();counts[mode]={nativeSteps:f.emitted.filter(e=>e.name==='player:step').length,accepted:result.signals.stepsAccepted}
-      if(mode==='walk'||mode==='sprint')assert.ok(result.signals.stepsAccepted>0,mode)
+      if(['walk','sprint','sprint-far','crouch-near'].includes(mode))assert.ok(result.signals.stepsAccepted>0,mode)
       else assert.equal(result.signals.stepsAccepted,0,mode)
       if(mode==='bound')assert.ok(counts[mode].nativeSteps>0,'exercise real native phantom cadence at bounds')
     }finally{physics.bounds.max.z=30;f.cleanup()}
@@ -394,8 +394,8 @@ test('stationary clear FOV discovers player; rear, range and steel wall reject v
   }
 })
 
-test('gunfire is an independent 25m event with LOS; knife/dry/malformed events give no signal',()=>{
-  for(const [distance,wall,accepted] of [[23,false,true],[26,false,false],[23,true,false]]) {
+test('a 54m impulse carries through nearby steel with finite attenuation; knife/dry/malformed events give no signal',()=>{
+  for(const [distance,wall,accepted] of [[23,false,true],[53,false,true],[55,false,false],[23,true,true],[37,true,true],[40,true,false]]) {
     const f=fixture()
     try{
       f.placePlayer(0,distance);f.ai.reset()
@@ -538,7 +538,7 @@ test('ordinary contacts at start, lunge waits for real range, both recover witho
   }finally{f.cleanup()}
 })
 
-test('pause, player death and Hit cancel contacts; bridge advances once and owns Hit/Death terminal clips',()=>{
+test('pause and death cancel contacts, nonlethal hits preserve the current swing, bridge advances exactly once',()=>{
   for(const interruption of ['pause','player-death','hit','death']) {
     const f=fixture()
     try{
@@ -559,12 +559,13 @@ test('pause, player death and Hit cancel contacts; bridge advances once and owns
         assert.equal(resumed.events.filter(e=>e.type==='attack-contact').length,0)
         assert.equal(resumed.attack,null,'resume cannot deliver the cancelled contact')
         assert.equal(f.plays.filter(e=>[3,6].includes(e.index)).length,starts)
-      }else assert.equal(f.bridgeSnapshot().attack,null)
+      }else if(interruption==='death')assert.equal(f.bridgeSnapshot().attack,null)
       if(interruption==='hit') {
-        assert.equal(f.ai.snapshot().state,'STAGGER');assert.equal(f.plays.at(-1).index,INFECTED_CLIPS.Hit.index)
-        assert.equal(f.plays.filter(e=>e.index===5).length,1)
+        assert.equal(f.ai.snapshot().state,'ATTACK');assert.equal(f.plays.at(-1).index,INFECTED_CLIPS['Lunge Attack'].index)
+        assert.ok(f.bridgeSnapshot().attack.elapsed>.6)
+        assert.equal(f.plays.filter(e=>e.index===INFECTED_CLIPS.Hit.index).length,0)
         f.tick(28)
-        assert.notEqual(f.ai.snapshot().state,'STAGGER');assert.notEqual(f.ai.snapshot().state,'ALERT')
+        assert.equal(f.ai.snapshot().state,'INVESTIGATE');assert.equal(f.g.player.health,100)
         assert.equal(f.voices.filter(e=>e.kind==='alert').length,1,'Hit must not add another surprise tell')
       }
       if(interruption==='death') {
@@ -589,5 +590,78 @@ test('reset synchronizes borrowed actor without placing/healing; dispose only un
     assert.equal(f.counts().targetDisposals,0);assert.equal(f.counts().animationDisposals,0);assert.equal(f.counts().voiceDisposals,0)
     for(const name of ['player:step','weapon:fire'])assert.equal(f.listeners.get(name).size,0)
     for(const name of ['game:state','player:dead'])assert.equal(f.listeners.get(name).size,1,'only borrowed native bridge remains')
+  }finally{f.cleanup()}
+})
+
+
+test('multiple impacts during a lunge do not duplicate or cancel contact',()=>{
+  const f=fixture()
+  try{
+    f.placePlayer(0,-2.6);f.ai.reset();awaitAttack(f)
+    for(let i=0;i<18;i++){
+      f.target.actor.damage(1,v(),v(),'body');f.tick()
+      assert.equal(f.ai.snapshot().state,'ATTACK')
+    }
+    assert.equal(f.target.actor.hp,182)
+    assert.equal(f.g.player.health,85)
+    assert.equal(f.bridgeSnapshot().events.filter(e=>e.type==='attack-contact').length,1)
+    assert.equal(f.bridgeSnapshot().events.filter(e=>e.type==='attack-cancelled').length,0)
+    assert.equal(f.plays.filter(e=>e.index===INFECTED_CLIPS.Hit.index).length,0)
+  }finally{f.cleanup()}
+})
+
+test('shelter atomically cancels windup, private tracking, queued sounds and alerts, including after restore',()=>{
+  for(const mode of ['ordinary','omniscient-tracker']){
+    let safe=false
+    const f=fixture({mode,canSense:()=>!safe})
+    const fire=()=>f.g.events.emit('weapon:fire',{origin:f.g.player.eye,dir:v(0,0,1)})
+    try{
+      f.placePlayer(0,-2.6);f.ai.reset();awaitAttack(f)
+      fire();safe=true;f.tick()
+      const saved=f.ai.capture()
+      for(const key of ['lastSeen','lastHeard','trackingPosition'])assert.equal(saved[key],null,key)
+      assert.equal(saved.awarenessRemaining,0);assert.equal(saved.tracking,false)
+      assert.equal(f.ai.snapshot().attack,null);assert.equal(f.bridgeSnapshot().attack,null)
+      f.ai.restore(saved);fire();f.step()
+      assert.equal(f.ai.receiveClue({kind:'seen',position:f.g.player.pos}),false)
+      f.tick(25);assert.equal(f.g.player.health,100)
+      assert.equal(f.ai.snapshot().signals.shotsAccepted,0)
+      f.placePlayer(0,13);safe=false;f.tick(10)
+      assert.equal(f.ai.snapshot().trackingPosition,null)
+      assert.equal(f.ai.snapshot().lastSeen,null);assert.equal(f.ai.snapshot().lastHeard,null)
+      fire();f.tick();const point=f.g.player.pos.toArray()
+      f.placePlayer(0,40);f.tick(16)
+      assert.equal(f.ai.snapshot().state,'INVESTIGATE')
+      assert.deepEqual(f.ai.snapshot().lastHeard.position,point)
+      assert.deepEqual(f.ai.snapshot().goal,point)
+      assert.equal(f.ai.snapshot().trackingPosition,null)
+      const forged=structuredClone(saved);forged.tracking=true
+      assert.throws(()=>f.ai.validateCapture(forged),/Invalid CH2 AI/)
+    }finally{f.cleanup()}
+  }
+})
+
+test('landings are bounded cues, and search visits walkable points before it expires',()=>{
+  const f=fixture()
+  try{
+    f.placePlayer(0,3);f.ai.reset()
+    f.g.events.emit('player:land',{pos:f.g.player.pos,speed:3});f.tick()
+    assert.equal(f.ai.snapshot().lastHeard,null)
+    f.g.events.emit('player:land',{pos:f.g.player.pos,speed:8});f.tick()
+    assert.equal(f.ai.snapshot().lastHeard.kind,'land')
+    f.placePlayer(0,40)
+    for(let i=0;i<120 && f.ai.snapshot().state!=='SEARCH';i++)f.tick()
+    assert.equal(f.ai.snapshot().state,'SEARCH')
+    const start=f.root.position.clone(),visited=new Set()
+    const initial=f.ai.snapshot().motion.distance
+    let excursion=0
+    for(let i=0;i<120&&f.ai.snapshot().state==='SEARCH';i++){
+      f.tick();const s=f.ai.snapshot()
+      excursion=Math.max(excursion,f.root.position.distanceTo(start))
+      if(s.goal){visited.add(s.goal.join(','));assert.ok(physics.nav.isWalkable(s.goal[0],s.goal[2]))}
+    }
+    assert.ok(visited.size>=2);assert.ok(f.root.position.distanceTo(start)>.3)
+    assert.ok(excursion>1);assert.ok(f.ai.snapshot().motion.distance-initial>2)
+    assert.equal(f.ai.snapshot().state,'WANDER');assert.equal(f.ai.snapshot().lastHeard,null)
   }finally{f.cleanup()}
 })

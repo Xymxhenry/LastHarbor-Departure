@@ -186,7 +186,7 @@ export function assertObstacleSurfaces(g,layer) {
     assert.equal(boxes.length,item.colliderIds.length)
     assert.ok(boxes.length>0,`${item.id}: no physical parts`)
     assert.ok(meshes.get(item.id)?.length,`${item.id}: missing rendered instances`)
-    g.physics.boxes.splice(0,g.physics.boxes.length,...originals.filter(b=>b.obstacleId===item.id))
+    g.physics.boxes.splice(0,g.physics.boxes.length,...originals.filter(b=>b.obstacleId===item.id));g.physics.spatial?.invalidate()
     const bounds=new T.Box3(),rays=[]
     for(const b of boxes)bounds.union(new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)))
     for(const axis of [0,1,2])for(const reverse of [false,true]){
@@ -208,7 +208,7 @@ export function assertObstacleSurfaces(g,layer) {
     }
     coverage.push({id:item.id,kind:item.kind,colliderCount:boxes.length,rays})
   }
-  } finally {g.physics.boxes.splice(0,g.physics.boxes.length,...originals)}
+  } finally {g.physics.boxes.splice(0,g.physics.boxes.length,...originals);g.physics.spatial?.invalidate()}
   return coverage
 }
 
@@ -313,15 +313,15 @@ if(isMain(import.meta.url)){
       assert.ok(cloth.length>0)
       for(const box of cloth)g.physics.removeBox(box)
       assert.throws(()=>assertObstacleSurfaces(g,layer),/ch2.obstacle.s2.tarp: visible\/physical surface disagreement/)
-      g.physics.boxes.splice(0,g.physics.boxes.length,...originals)
+      g.physics.boxes.splice(0,g.physics.boxes.length,...originals);g.physics.spatial?.invalidate()
       const forklift=coverage.find(item=>item.id==='ch2.obstacle.s1.forklift'),empty=forklift.rays.find(ray=>ray.visible===null&&ray.physical===null)
       assert.ok(empty,'Missing actually hollow forklift probe')
       const center=new T.Vector3(...empty.origin).addScaledVector(new T.Vector3(...empty.direction),empty.far/2)
       const fake=g.physics.addBox(center.clone().addScalar(-.1),center.clone().addScalar(.1),{surface:'metal'})
       fake.obstacleId=forklift.id
       assert.throws(()=>assertObstacleSurfaces(g,layer),/collision fills visible empty centre ray/)
-      g.physics.boxes.splice(0,g.physics.boxes.length,...originals)
+      g.physics.boxes.splice(0,g.physics.boxes.length,...originals);g.physics.spatial?.invalidate()
       assert.doesNotThrow(()=>assertObstacleSurfaces(g,layer))
-    }finally{g.physics.boxes.splice(0,g.physics.boxes.length,...originals);layer.dispose()}
+    }finally{g.physics.boxes.splice(0,g.physics.boxes.length,...originals);g.physics.spatial?.invalidate();layer.dispose()}
   })
 }
