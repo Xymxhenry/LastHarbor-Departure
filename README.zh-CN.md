@@ -61,7 +61,7 @@ npm run dev
 
 打开 **http://127.0.0.1:4181/campaign/** ，根地址 **http://127.0.0.1:4181/** 也会进入同一完整战役。
 
-首次点击游戏画布仅获取鼠标锁定。
+在捕获模式下，若画面提示点击以恢复视角，第一次点击只用于获取鼠标锁定。
 
 ### 回到港区
 
@@ -122,11 +122,13 @@ GitHub Pages 项目路径备用包使用 `npm run build:pages:project` 构建，
 
 各武器需要分别拾取。报幕和对白的确认方式以画面提示为准。
 
-软件渲染下，如果在新章节第一帧绘制完成前跳过简报，游戏可能会提示点击画面捕获鼠标。首次点击用于恢复视角控制。按 M 打开地图后，按 Esc 返回游戏。
+在设置的「鼠标视角」中，「自动」会在检测到软件渲染时使用自由光标，在支持指针锁定的硬件加速浏览器上使用鼠标捕获。也可以手动选择模式。自由光标模式下，把鼠标停在画面边缘可持续转向。按 M 打开地图，按 Esc 返回游戏。
 
 ## 开发与验证
 
 依次运行 `npm ci`、`npm run build`、`npm test` 和 `npm run test:release`。安装 Chrome 后，在另一终端保持 `npm start` 运行，再执行 `npm run test:browser`。用 `npm run benchmark` 采集第一章固定场景的性能样本。
+
+本地预览运行时，执行 `node scripts/release/campaign-browser.mjs` 可从新游戏连续回放到结算。设定 `HARBOR_LANG=zh-CN` 可切换为中文。测试使用固定时钟并跳过中间的 3D 绘制。运行条件和实机检查详见[验收记录](docs/V1.1-QA.md)。
 
 - [架构、五章验收与待测项目](docs/V1.1-QA.md)
 - [第二章改动](docs/CH2-GAMEPLAY.md) · [感染者 AI](docs/INFECTED-AI.md) · [战斗](docs/COMBAT.md)

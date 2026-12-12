@@ -61,7 +61,7 @@ npm run dev
 
 Open **http://127.0.0.1:4181/campaign/**. The root URL, **http://127.0.0.1:4181/**, opens the same complete campaign.
 
-Click the game canvas once to capture the mouse. The first click only captures it.
+In Capture mode, if prompted, click the canvas once to regain mouse look. That click only captures the pointer.
 
 ### Returning to the harbor
 
@@ -122,11 +122,13 @@ Maintainers: see [Deployment](docs/DEPLOYMENT.md) for branch preparation, GitHub
 
 Weapons must be picked up separately. Follow the on-screen confirmation prompt for briefings and dialogue.
 
-On software renderers, skipping a briefing before the first frame is ready can show a prompt to capture the mouse. Click the scene once to regain mouse look. Press M for the map and Esc to return to play.
+In Settings, Mouse look defaults to Auto. It uses a free cursor on detected software renderers and pointer lock on supported hardware-accelerated browsers. Choose Free cursor or Capture to override it. With the cursor free, hold it at the edge of the screen to keep turning. Press M for the map and Esc to return to play.
 
 ## Development and verification
 
 Run `npm ci`, `npm run build`, `npm test` and `npm run test:release`. For browser checks, leave `npm start` running in another terminal and run `npm run test:browser` with Chrome installed. Use `npm run benchmark` for the repeatable Chapter 1 sample.
+
+With the local preview running, use `node scripts/release/campaign-browser.mjs` for a continuous input replay. Set `HARBOR_LANG=zh-CN` for Chinese. It runs on a fixed clock and skips intermediate 3D draws. See the [QA report](docs/V1.1-QA.md) for the conditions and manual checks.
 
 - [Release checks, architecture and remaining device tests](docs/V1.1-QA.md)
 - [Blackbox Yard](docs/CH2-GAMEPLAY.md) · [Infected AI](docs/INFECTED-AI.md) · [Combat](docs/COMBAT.md)

@@ -6,9 +6,11 @@ Open Settings from the title or pause menu. Press **F3** for the live panel. Pla
 
 ## 首次绘制与鼠标捕获 / First draw and mouse capture
 
-检测到 SwiftShader 等软件渲染器时，如果在新章节第一帧提交之前结束报幕，游戏会保留原生的点击捕获操作。看到提示后点击画面一次即可，首次点击会被输入系统消费。使用不提供鼠标捕获接口的浏览器时，保留原生的鼠标移动和边缘转向。显卡加速模式保持原来的捕获时机。若在此场景出现卡顿，请同时记录 F3 的 Renderer、资源计数和任务管理器里浏览器各进程的内存。
+「鼠标视角」默认为「自动」。识别到 SwiftShader 等软件渲染器时使用自由光标，移动鼠标即可转向，停在画面边缘可持续转动。显卡加速时沿用原有鼠标捕获。也可手动选择「自由光标」或「捕获鼠标」。设置保存在本机。若浏览器没有指针锁定接口，仍使用自由光标。
 
-On a software renderer, dismissing the briefing before a new scene draws may leave mouse capture to the first click. Click once in the scene to resume mouse look. Browsers without pointer lock keep the original edge-turn controls. The hardware-accelerated path keeps the usual timing.
+手动选用捕获模式时，若在软件渲染器绘制新章节前跳过报幕，请按提示点击画面一次。该次点击仅恢复视角控制。若在这里出现卡顿，请记录 F3 报告中的 renderer、software、mouseLook、inputMode 与资源计数，并记录任务管理器里浏览器进程的内存。软件渲染下仍可能发生标签页崩溃。
+
+**Mouse look** defaults to **Auto**. Detected software renderers use a free cursor with edge turning. Hardware acceleration retains normal pointer capture. Select **Capture** or **Free cursor** to override the default. The preference persists on this device. Browsers without pointer lock keep edge turning. If a briefing ends before the first software-rendered frame in Capture mode, click once when prompted to regain mouse look.
 
 ## 预设 / Presets
 
