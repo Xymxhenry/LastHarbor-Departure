@@ -14,7 +14,7 @@ English | [简体中文](README.zh-CN.md)
 
 Last Harbor: Departure is a complete, single-player story about surviving a night inside a sealed cargo port. Move between cramped container lanes, exposed loading yards and industrial control corridors, with limited ammunition and machinery that still answers to somebody.
 
-The five chapters form one continuous campaign. Chapter briefings, dialogue, radio transmissions and HUD messages carry the story through to its conclusion. In-game narrative text is in **Simplified Chinese**.
+The five chapters form one continuous campaign. Chapter briefings, dialogue, radio transmissions and HUD messages carry the story through to its conclusion. Choose **English** or **简体中文** in Settings on the title or pause screen. Language changes take effect immediately.
 
 The game expands on **Saltline**, the game from [Felix Rieseberg's](https://github.com/felixrieseberg) Claude Fable 5.2 experiment. Its harbor environment and core rendering and game technology remain the foundation of this adaptation. See [Credits](CREDITS.md) for the original game, Chinese localization and added assets.
 
@@ -61,7 +61,17 @@ npm run dev
 
 Open **http://127.0.0.1:4181/campaign/**. The root URL, **http://127.0.0.1:4181/**, opens the same complete campaign.
 
-Click the game canvas to capture the mouse; the first click only captures it. A death retry restores the current chapter's entry state. Progress is held for the current session; refreshing the page starts a new session.
+Click the game canvas once to capture the mouse. The first click only captures it.
+
+### Returning to the harbor
+
+The game automatically saves the start of each chapter in this browser. **Continue** shows the chapter and save time. After a death, **Retry** restores your equipment, ammunition and mission progress at that entrance. Changes made later in the chapter are lost. Starting a new campaign asks before replacing an existing save. Settings are stored separately. Clearing site data or leaving a private session can remove the save.
+
+Press **M** for the map and objective log. Standard guidance shows your bearing. Assisted guidance points toward the next turn where a walking route is available. Immersive mode hides the minimap and world marker. A direction on its own does not guarantee a clear path. Exploration is rediscovered on retry or reload.
+
+In the Blackbox Yard, look for white guard booths with green crosses. Open a shutter with **E**, then crouch to get inside. The three booths provide shelter and supplies. You can bypass all of them. Infected lose your trail inside and must detect you again after you leave.
+
+Auto graphics adjusts quality during play toward a 30 or 60 FPS target. Reload after changing texture or wet ground mask resolution. Press **F3** for diagnostics and export a local JSON report from Advanced graphics. See [Graphics and performance](docs/GRAPHICS.md).
 
 ### Build and preview
 
@@ -101,10 +111,24 @@ Maintainers: see [Deployment](docs/DEPLOYMENT.md) for branch preparation, GitHub
 | Q | Toggle flashlight |
 | E | Interact |
 | P / Esc | Pause |
+| M | Open or close the tactical map and objective log |
+| N, [ and ] | Toggle or zoom the minimap |
+| Drag or arrow keys on the map | Pan |
+| Wheel or + / − on the map | Zoom |
+| Space / Esc on the map | Recenter / return to the game |
+| F3 | Toggle performance diagnostics |
 | ← / → or Space during story screens | Previous / next page; Space advances |
 | Enter on the final story page | Confirm / continue |
 
 Weapons must be picked up separately. Follow the on-screen confirmation prompt for briefings and dialogue.
+
+## Development and verification
+
+Run `npm ci`, `npm run build`, `npm test` and `npm run test:release`. For browser checks, leave `npm start` running in another terminal and run `npm run test:browser` with Chrome installed. Use `npm run benchmark` for the repeatable Chapter 1 sample.
+
+- [Release checks, architecture and remaining device tests](docs/V1.1-QA.md)
+- [Blackbox Yard](docs/CH2-GAMEPLAY.md) · [Infected AI](docs/INFECTED-AI.md) · [Combat](docs/COMBAT.md)
+- [Navigation](docs/NAVIGATION.md) · [Localization](docs/LOCALIZATION.md) · [Performance comparison](docs/PERFORMANCE.md)
 
 ## Credits
 
