@@ -1,4 +1,5 @@
 import { loadCharacterAsset } from './character-assets.mjs'
+import { skinFloor } from './character-ray-bounds.mjs'
 import { createCharacterAnimation } from './character-animation.mjs'
 import { rifle } from '../../assets/harbor/ch3-personnel-derived/rifle.mesh.mjs'
 import { worker } from '../../assets/harbor/ch3-personnel-derived/worker.mesh.mjs'
@@ -21,15 +22,55 @@ function geometryFor(T,asset) {
   geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry
 }
 
+// The same skin can use a shorter index buffer for distant draws. Collapse
+// only adjacent vertices in the same bind-space cell, pinning open edges
+// (including UV seams) so separate islands cannot split or bridge a joint.
+function distantBody(T,source) {
+  const index=source.index.array,position=source.attributes.position,n=position.count
+  const edge=new Uint32Array(n),cell=new Int32Array(n),parent=new Uint32Array(n)
+  for(let i=0;i<n;i++){
+    parent[i]=i
+    const x=Math.round(position.getX(i)*42),y=Math.round(position.getY(i)*42),z=Math.round(position.getZ(i)*42)
+    cell[i]=x+128*y+16384*z
+  }
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2]
+    edge[a]^=b^c;edge[b]^=a^c;edge[c]^=a^b
+  }
+  function find(i){
+    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
+    return i
+  }
+  function join(a,b){
+    if(cell[a]===cell[b]&&!edge[a]&&!edge[b])parent[find(a)]=find(b)
+  }
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2]
+    join(a,b);join(b,c);join(c,a)
+  }
+  const reduced=new index.constructor(index.length)
+  let size=0
+  for(let i=0;i<index.length;i+=3){
+    const a=find(index[i]),b=find(index[i+1]),c=find(index[i+2])
+    if(a===b||a===c||b===c)continue
+    reduced[size++]=a;reduced[size++]=b;reduced[size++]=c
+  }
+  const result=new T.BufferGeometry()
+  for(const [name,attribute] of Object.entries(source.attributes))result.setAttribute(name,attribute)
+  result.setIndex(new T.BufferAttribute(reduced.slice(0,size),1))
+  result.boundingBox=source.boundingBox;result.boundingSphere=source.boundingSphere
+  return result
+}
+
 // Fixed local URLs. bytes/decodeImage/loadTexture are the same Node seams as the soldier loader.
 export async function loadChapter3PersonnelResources(g,testOptions={}) {
   const T=g.THREE
   requireValue(T?.REVISION==='180','requires original g.THREE r180')
-  let character,closing=false,released=false,repairedGeometry,footVertices,deathVertices
+  let character,closing=false,released=false,repairedGeometry,farBody,footVertices,deathVertices
   const assets=new Map(),visuals=new Set(),textures=[]
   const release=()=>{
     if(!closing||visuals.size||released)return
-    released=true;repairedGeometry?.dispose()
+    released=true;farBody?.dispose();repairedGeometry?.dispose()
     for(const {geometry,material}of assets.values()){geometry.dispose();material?.dispose()}
     for(const texture of textures)texture.dispose()
   }
@@ -44,6 +85,7 @@ export async function loadChapter3PersonnelResources(g,testOptions={}) {
       repairedGeometry=source.clone()
       const original=source.index.array,repaired=new original.constructor(original.length-3),offset=18494*3
       repaired.set(original.subarray(0,offset));repaired.set(original.subarray(offset+3),offset);repairedGeometry.setIndex(new T.BufferAttribute(repaired,1))
+      farBody=distantBody(T,repairedGeometry)
       // A small bind-space XZ grid keeps the lowest sole vertex in each occupied cell.
       // Only these source foot vertices are skinned for live grounding (no whole-body scan).
       const positions=source.attributes.position,cells=new Map(),used=new Set(repaired)
@@ -72,7 +114,7 @@ export async function loadChapter3PersonnelResources(g,testOptions={}) {
         map:loaded[name==='worker'?1:0],...(name==='worker'?{normalMap:loaded[0],roughnessMap:loaded[2],metalnessMap:loaded[2]}:{}),
         metalness:p.metallicFactor??1,roughness:p.roughnessFactor??1})
     }
-    owners.set(resources,{T,character,assets,repairedGeometry,footVertices,deathVertices,visuals,release,isClosing:()=>closing})
+    owners.set(resources,{T,character,assets,repairedGeometry,farBody,footVertices,deathVertices,visuals,release,isClosing:()=>closing})
     return resources
   }catch(error){resources.dispose();throw error}
 }
@@ -98,6 +140,7 @@ export function createWorkerVisual(g,resources) {
 export function createClearanceVisual(g,resources) {
   const T=g.THREE,shared=sharedFor(g,resources),instance=shared.character.createInstance({height:1.8}),root=instance.root
   instance.mesh.geometry=shared.repairedGeometry
+  instance.mesh.userData.distantBody=shared.farBody
   const raw=createCharacterAnimation(T,instance,shared.character),presentation=new T.Group(),adapter=root.children[0]
   root.add(presentation);presentation.add(adapter);root.name='campaign-ch3-clearance';presentation.name='clearance-grounding'
   const gun=new T.Group(),gunAsset=shared.assets.get('rifle'),mesh=new T.Mesh(gunAsset.geometry,gunAsset.material),sockets={}
@@ -130,6 +173,7 @@ export function createClearanceVisual(g,resources) {
       fingerAxes[bone.name]=world(next).sub(world(bone)).normalize().cross(inward).normalize().applyQuaternion(worldQ(bone).invert())
     }
   }
+  const savedPose=instance.skeleton.bones.map(bone=>[bone,new T.Quaternion()])
   const restoreBones=()=>{
     if(basePose)for(const [bone,q]of basePose)bone.quaternion.copy(q)
     presentation.position.y=0;root.updateMatrixWorld(true)
@@ -185,12 +229,11 @@ export function createClearanceVisual(g,resources) {
       const bone=bones[`${side}Hand${finger}${n}`],angle=(finger==='Thumb'?[.35,.6,.5]:[.65,1.05,.8])[n-1]
       bone.quaternion.multiply(new T.Quaternion().setFromAxisAngle(fingerAxes[bone.name],angle))
     }
-    root.updateMatrixWorld(true)
   }
   function placeGun(grip,q){
     gun.quaternion.copy(worldQ(presentation).invert().multiply(q));gun.position.copy(presentation.worldToLocal(grip.clone()))
     gun.position.sub(new T.Vector3().fromArray(rifle.sockets.grip).multiplyScalar(rifle.scale).applyQuaternion(gun.quaternion))
-    root.updateMatrixWorld(true)
+    gun.updateWorldMatrix(false,true)
   }
   const updateSkin=()=>{root.updateMatrixWorld(true);instance.skeleton.update()}
   function ground(){
@@ -202,8 +245,10 @@ export function createClearanceVisual(g,resources) {
     const vertex=new T.Vector3(),inverse=root.matrixWorld.clone().invert()
     let minimum=Infinity
     const indices=role==='Death'?shared.deathVertices:shared.footVertices
-    if(role==='Death')fullGroundScans++
-    for(const index of indices){instance.mesh.getVertexPosition(index,vertex);vertex.applyMatrix4(instance.mesh.matrixWorld).applyMatrix4(inverse);minimum=Math.min(minimum,vertex.y)}
+    if(role==='Death'){
+      fullGroundScans++
+      minimum=skinFloor(instance,indices,inverse)
+    }else for(const index of indices){instance.mesh.getVertexPosition(index,vertex);vertex.applyMatrix4(instance.mesh.matrixWorld).applyMatrix4(inverse);minimum=Math.min(minimum,vertex.y)}
     skinSamples+=indices.length;groundOffset=-minimum;presentation.position.y=groundOffset;updateSkin()
     if(role!=='Death')return
     const alpha=Math.min(1,time/.8),restQ=worldQ(root).multiply(referenceQ).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2))
@@ -231,7 +276,9 @@ export function createClearanceVisual(g,resources) {
     }
   }
   function applyPose(){
-    basePose=instance.skeleton.bones.map(bone=>[bone,bone.quaternion.clone()]);reachError=gripAdjustment=0
+    basePose=savedPose
+    for(const [bone,rotation] of basePose)rotation.copy(bone.quaternion)
+    reachError=gripAdjustment=0
     if(role==='Death'){
       closeFingers();placeGun(palm('Right'),worldQ(bones.RightHand).multiply(handFrames.Right.rotation.clone().invert()))
     }else{

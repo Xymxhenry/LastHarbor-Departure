@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { test,after } from 'node:test'
 import { nativeChapter3Fixture } from './campaign-ch3.check.mjs'
+import { CH3_ROUTES } from './campaign-ch3-layout.mjs'
 import { CH3_RESCUE_BLOCKERS } from './campaign-ch3-deployment.mjs'
 import { CH3_RESCUE_DOOR as door } from './campaign-ch3-rescue.mjs'
 import { createCampaignState, applyCampaignEvent } from './campaign-state.mjs'
@@ -118,7 +119,7 @@ test('initial/intro/modal combat gates disable native targets and hearing; accep
     for(const mode of ['not-entered','intro-unread','opening']){
       if(mode==='intro-unread')a.mission.chapter3Entered=true
       if(mode==='opening'){a.mission.chapter3IntroRead=true;a.setIntro(true)}
-      a.tick(1);assert.equal(r.sniper.target.actor.active,false);assert.equal(r.westSniper.target.actor.active,false);assert.ok(r.clearance.members.every(m=>!m.target.actor.active))
+      a.tick(1);assert.equal(r.sniper.target.actor.active,false);assert.equal(r.apronSniper.target.actor.active,false);assert.ok(r.clearance.members.every(m=>!m.target.actor.active))
       assert.equal(r.sniper.target.actor.damage(200,v(),v(1,0,0),'body'),false)
       g.events.emit('weapon:fire',{origin:g.player.pos.clone().add(v(0,1.6,0)),dir:v(1,0,0)})
       assert.ok(r.clearance.capture().members.every(m=>m.lastKnown===null))
@@ -162,15 +163,15 @@ test('each lookout has separate HP and checkpoint state, only the last death res
     r.clearance.snapshot=()=>{throw Error('diagnostic snapshot in native loop')}
     r.sniper.target.actor.damage(200,v(8,6,-154),v(0,0,-1),'body');a.tick()
     assert.deepEqual(a.emitted,[])
-    assert.equal(r.westSniper.target.actor.hp,200)
-    assert.notEqual(r.sniper.target.actor.id,r.westSniper.target.actor.id)
+    assert.equal(r.apronSniper.target.actor.hp,200)
+    assert.notEqual(r.sniper.target.actor.id,r.apronSniper.target.actor.id)
     const partial=json(r.capture())
     assert.equal(r.validateCapture(partial,a.mission),true)
-    r.westSniper.target.actor.damage(25,v(),v(1,0,0),'body')
+    r.apronSniper.target.actor.damage(25,v(),v(1,0,0),'body')
     r.reset(partial);a.tick()
     assert.equal(r.sniper.target.actor.alive,false)
-    assert.equal(r.westSniper.target.actor.hp,200)
-    r.westSniper.target.actor.damage(200,v(),v(1,0,0),'body');a.tick()
+    assert.equal(r.apronSniper.target.actor.hp,200)
+    r.apronSniper.target.actor.damage(200,v(),v(1,0,0),'body');a.tick()
     assert.deepEqual(a.emitted,[{type:'sniper-threat-resolved',method:'defeated'}])
     assert.equal(a.checkpoints.filter(e=>e.kind==='ch3-sniper-defeated').length,2)
     assert.equal(r.validateCapture(json(r.capture()),a.mission),true)
@@ -183,11 +184,11 @@ test('legacy entries keep the old resolution and a surviving second lookout can 
     try{
       a.enable()
       if(dead){
-        for(const actor of [r.westSniper.target.actor,r.sniper.target.actor])actor.damage(200,v(),v(1,0,0),'body')
+        for(const actor of [r.apronSniper.target.actor,r.sniper.target.actor])actor.damage(200,v(),v(1,0,0),'body')
       }
-      const old=json(r.capture());old.version=1;delete old.westSniper;delete old.sniper.yaw
+      const old=json(r.capture());old.version=1;delete old.apronSniper;delete old.sniper.yaw
       r.reset(old);a.tick()
-      assert.equal(r.westSniper.target.actor.alive,!dead)
+      assert.equal(r.apronSniper.target.actor.alive,!dead)
       assert.equal(r.validateCapture(json(r.capture()),a.mission),true)
       if(!dead){
         r.sniper.target.actor.damage(200,v(),v(1,0,0),'body')
@@ -199,23 +200,34 @@ test('legacy entries keep the old resolution and a surviving second lookout can 
   }
 })
 
-test('the west stack has a physical deck and leaves the entrance, workshop, exit and alternate cover hidden',()=>{
+test('two marked decks cover different parts of the main apron while west retains physical cover',()=>{
   const a=fixture(),r=a.runtime
   try{
-    const p=r.westSniper.visual.root.position
-    const deck=a.g.physics.raycast(p.clone().add(v(0,.25,0)),v(0,-1,0),.5)
-    assert.equal(deck.box.tag,'campaign-ch3-west-platform')
-    assert.ok(p.y>5&&Math.abs(deck.dist-.25)<1e-4)
-    const visible=(sniper,x,z)=>{
-      a.place(v(x,0,z))
-      const start=sniper.visual.root.position
-      return a.g.physics.lineOfSight(start.clone().add(v(0,1.5,0)),a.g.player.eye)
+    const left=r.apronSniper.visual.root.position,right=r.sniper.visual.root.position
+    assert.ok(left.x>-26&&right.x>-26&&left.distanceTo(right)>25)
+    const deck=a.g.physics.raycast(left.clone().add(v(0,.25,0)),v(0,-1,0),.5)
+    assert.equal(deck.box.tag,'campaign-ch3-apron-platform')
+    assert.ok(left.y>5&&Math.abs(deck.dist-.25)<1e-4)
+    for(const code of ['06-A','06-B'])assert.ok(f.layer.root.getObjectByName('berth-'+code))
+    const visible=(tower,p)=>a.g.physics.lineOfSight(tower.clone().add(v(0,1.5,0)),p)
+    const sample=route=>{
+      const points=[]
+      for(let i=1;i<route.length;i++){
+        const from=route[i-1],to=route[i],n=Math.ceil(Math.hypot(to.x-from.x,to.z-from.z))
+        for(let step=0;step<n;step++){
+          const x=from.x+(to.x-from.x)*step/n,z=from.z+(to.z-from.z)*step/n
+          if(a.g.physics.nav.isWalkable(x,z))points.push(v(x,1.68,z))
+        }
+      }
+      return points
     }
-    assert.equal(visible(r.sniper,-56,-127),false)
-    assert.equal(visible(r.westSniper,-56,-127),true)
-    for(const [x,z] of [[-56,-190],[-56,-176],[-56,-163],[-40,-142],[-33.5,-142],[-56,-110]]){
-      assert.equal(visible(r.westSniper,x,z),false,`cover at ${x},${z}`)
-    }
+    const main=sample(CH3_ROUTES.main).filter(p=>p.x>-27),west=sample(CH3_ROUTES.west)
+    assert.ok(main.length>120&&west.length>180)
+    const either=p=>visible(left,p)||visible(right,p)
+    assert.ok(west.filter(either).length<west.length*.15)
+    assert.ok(main.filter(p=>visible(left,p)&&!visible(right,p)).length>main.length*.1)
+    assert.ok(main.some(p=>!either(p)))
+    for(const [x,z] of [[-56,-127],[-40,-142],[-56,-176],[-56,-163]])assert.equal(either(v(x,1.68,z)),false)
   }finally{a.dispose()}
 })
 
@@ -252,7 +264,7 @@ test('JSON capture validates rescue, mission credential, radio and sniper invari
   const a=fixture(),{runtime:r}=a
   try {
     a.rescueWorker();const saved=json(r.capture()),flags={...a.mission}
-    for(const change of [s=>s.version=9,s=>delete s.westSniper,s=>s.westSniper.hp=220,s=>s.westSniper.yaw=NaN,s=>s.rescue.unlocked=false,s=>s.sniper.hp=201,s=>s.sniper.alive=false,
+    for(const change of [s=>s.version=9,s=>delete s.apronSniper,s=>s.apronSniper.hp=220,s=>s.apronSniper.yaw=NaN,s=>s.rescue.unlocked=false,s=>s.sniper.hp=201,s=>s.sniper.alive=false,
       s=>s.sniper.core.direction=[NaN,0,1],s=>s.sniper.core.shotId=-1,s=>s.sniper.core.state='DEAD',
       s=>s.progress.radio.played.push('warning:0'),s=>s.progress.radio.queue.push('missing:0'),
       s=>s.clearance.members.find(m=>m.id==='c3-2').alive=true]){

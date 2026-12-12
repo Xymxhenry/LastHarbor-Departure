@@ -9,6 +9,12 @@ export function installChapter3Sniper(g, { visual,narrative,config=SNIPER_CONFIG
   visual.root.position.fromArray(config.position);visual.root.rotation.y=config.yaw;g.scene.add(visual.root);visual.update(0)
   const perception=createSniperPerception(g,visual,config)
   const history=[]
+  let idleTime=0,sight
+  // The optional warning and the normal controller share one sample per tick.
+  function sample(){
+    if(sight===undefined)sight=perception.getVisibleTarget()
+    return sight
+  }
   let target,core,enabled=false,resetting=false,reportedDeath=false,warningSeen=false,warning=null
   const active=()=>g.game.state==='playing'&&g.player.alive&&g.player.enabled!==false&&!narrative.snapshot().active
   function record(type,data={}){history.push({type,time:g.game.run.time,...data});if(history.length>128)history.shift()}
@@ -31,7 +37,7 @@ export function installChapter3Sniper(g, { visual,narrative,config=SNIPER_CONFIG
   })
   target.actor.id=id;target.actor.type='sniper'
   core=createSniperCore(T,{
-    getVisibleTarget:perception.getVisibleTarget,aimAt:point=>{visual.aimAt(point);perception.reset(visual.root.rotation.y)},getMuzzle:()=>visual.getMuzzle(),
+    getVisibleTarget:sample,aimAt:point=>{visual.aimAt(point);perception.reset(visual.root.rotation.y)},getMuzzle:()=>visual.getMuzzle(),
     raycastWorld:(...args)=>g.physics.raycast(...args),getPlayerCapsule:()=>g.player.captureCampaignCollider(),
     onAim(){visual.setState('Aim');effects.aim();record('aim')},
     onCancel({reason}){effects.cancel();releaseAim();record('aim-cancel',{reason})},
@@ -69,16 +75,24 @@ export function installChapter3Sniper(g, { visual,narrative,config=SNIPER_CONFIG
     if(enabled!==playing){enabled=playing;target.setEnabled(playing)}
     if(!playing){core.update(0,{active:false,alive});effects.cancel();warning=null;return}
     // Only a confirmed sighting can change the last held horizontal bearing.
-    if(alive&&!warning&&core.snapshot().state==='IDLE'&&dt>0){
+    const idle=alive&&!warning&&core.snapshot().state==='IDLE'
+    if(idle&&dt>0){
       const yaw=perception.watch(dt)
       if(visual.watch)visual.watch(yaw)
       else visual.root.rotation.y=yaw
     }
-    if(alive||!visual.animation.finished())visual.update(dt)
+    // Only throttle idle breathing. Perception and the encounter clock
+    // still tick every frame. TRACK evaluates the new point below, once.
+    idleTime+=dt
+    if(!idle||idleTime>=1/15||!dt){
+      if(alive||!visual.animation.finished())visual.update(idleTime,false)
+      idleTime=0
+    }
     effects.update(dt)
     if(!alive){core.update(0,{active:false,alive:false});return}
+    sight=undefined
     if(!warningSeen){
-      const point=perception.getVisibleTarget()
+      const point=sample()
       if(point){
         warningSeen=true;const aim=warningTarget(point)
         if(aim){
@@ -104,7 +118,7 @@ export function installChapter3Sniper(g, { visual,narrative,config=SNIPER_CONFIG
   function reset(saved,{keepWarning=false}={}){
     const retained=keepWarning&&warningSeen;resetting=true
     stop();core.reset();target.reset();target.actor.hp=config.actorHP;visual.root.position.fromArray(config.position);visual.root.rotation.y=perception.reset(saved?.yaw??config.yaw);visual.reset()
-    reportedDeath=false;warningSeen=retained;history.length=0
+    idleTime=0;reportedDeath=false;warningSeen=retained;history.length=0
     if(saved){
       target.restoreState({hp:saved.hp,alive:saved.alive});core.restore(saved.core);warningSeen=warningSeen||saved.warningSeen
       reportedDeath=!saved.alive

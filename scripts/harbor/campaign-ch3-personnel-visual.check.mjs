@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { nativeFixture } from './campaign-ch2.check.mjs'
 import { loadChapter3PersonnelResources,createClearanceVisual,createWorkerVisual,CLEARANCE_CLIPS } from './campaign-ch3-personnel-visual.mjs'
 import { loadSniperResources,createSniperVisual } from './campaign-ch3-sniper-visual.mjs'
+import { characterView,drawWorld } from './graphics.mjs'
 import { installCharacterTarget } from './character-native-target.mjs'
 import { bakePersonnelAssets,bakePersonnelMesh,RIFLE_SOURCE,WORKER_SOURCE } from './convert-ch3-personnel-assets.mjs'
 import { rifle } from '../../assets/harbor/ch3-personnel-derived/rifle.mesh.mjs'
@@ -263,4 +264,27 @@ test('personnel owner may close first while borrowed sniper keeps original soldi
   sniper.update(.5);assert.equal(sniper.snapshot().disposed,false)
   s.dispose();sniper.dispose();assert.equal(r.character.snapshot().released,true)
   assert.equal(closed,3);assert.equal(released,1)
+})
+
+test('the reduced distant mesh is draw-only, including after a failed render',async()=>{
+  const r=await load(),v=createClearanceVisual(g,r)
+  const native={THREE:T,scene:new T.Scene(),camera:{position:new T.Vector3()},events:{on(){},off(){},emit(){}},
+    enemies:{raycast:()=>null},physics:{raycast:()=>null},game:{state:'playing',run:{time:0}},player:{alive:true}}
+  const target=installCharacterTarget(native,v.instance,{animation:v.animation,clipFor:v.clipFor})
+  try{
+    native.scene.add(v.root)
+    const mesh=v.instance.mesh,full=mesh.geometry,actors=characterView(native)
+    drawWorld(native.scene,()=>assert.equal(mesh.geometry,full),0,actors)
+    v.root.position.z=-40
+    const error=new Error('render failed')
+    assert.throws(()=>drawWorld(native.scene,()=>{
+      const reduced=mesh.geometry
+      assert.ok(reduced.index.count>0&&reduced.index.count<full.index.count*.6)
+      assert.equal(reduced.attributes.position,full.attributes.position)
+      assert.ok(reduced.index.array.every(i=>i<full.attributes.position.count))
+      throw error
+    },0,actors),err=>err===error)
+    assert.equal(mesh.geometry,full)
+    assert.equal(mesh.frustumCulled,false)
+  }finally{target.dispose();v.dispose();r.dispose()}
 })
