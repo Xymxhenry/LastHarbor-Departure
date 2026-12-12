@@ -1,4 +1,4 @@
-import { textureWarmup } from './graphics-warmup.mjs'
+import { textureWarmup, chunkWarmup } from './graphics-warmup.mjs'
 import { flashlightShadow, reflectionVisible } from './graphics-visibility.mjs'
 import { CH3 } from './campaign-ch3-layout.mjs'
 import { nearChunk } from './campaign-m1.mjs'
@@ -240,7 +240,9 @@ export function installGraphics(g, { getSettings, setSettings }) {
   const startQuality = getSettings().quality
   let override = Object.hasOwn(PRESETS,params.q) ? params.q : null
   const software = /SwiftShader|llvmpipe|Software Rasterizer|Microsoft Basic Render/i.test(renderer || '')
-  const textures = software ? null : textureWarmup(g)
+  const assets = window.__lastHarborCampaign?.renderAssets
+  const textures = software ? null : textureWarmup(g,assets)
+  const chunks = software ? null : chunkWarmup(g,assets?.chunks)
   function opening({mode}) {
     if (mode === 'intro' || /^chapter[2-5]$/.test(mode)) textures?.chapter()
   }
@@ -332,7 +334,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
       quality:{...active, shadows:g.render.sun.castShadow, reflections:!!g.ground?.planar?.active},
       render:{ ...g.render.stats(), output:[canvas.width,canvas.height], css:[canvas.clientWidth,canvas.clientHeight],
         dpr:window.devicePixelRatio, effectiveDpr:g.renderer.getPixelRatio() },
-      materials:g.mats?.stats?.(), boot, load:{...load}, transitions:transitions.slice(),
+      materials:g.mats?.stats?.(), boot, load:{...load,streaming:chunks?.snapshot(),characterMaps:textures?.uploaded?.()}, transitions:transitions.slice(),
       changes:changes.slice(), errors:errors.concat((window.__errors || []).slice(-5).map(value=>String(value).slice(0,300))) }
   }
   function frame(dt) {
@@ -384,6 +386,9 @@ export function installGraphics(g, { getSettings, setSettings }) {
       const next = controller?.sample(ms,end - start,lastGpu)
       if (next) pendingQuality = next
     }
+    // Limit background work to frames with spare CPU time. Large maps are
+    // prepared during cards only, never by this active-play scheduler.
+    if (playing && lastStart != null && start-lastStart < 24 && end-start < 12) chunks?.approach()
     lastStart = playing ? start : null
     if (enabled && end >= nextPanel) {
       nextPanel = end + 500
@@ -425,6 +430,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
       g.events.off('campaign:save',chapter)
       g.events.off('narrative:open',opening)
       textures?.dispose()
+      chunks?.dispose()
       timer?.clear()
       look?.dispose()
       capture?.dispose()

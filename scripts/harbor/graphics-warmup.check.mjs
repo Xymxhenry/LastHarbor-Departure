@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { textureWarmup } from './graphics-warmup.mjs'
+import { textureWarmup, chunkWarmup } from './graphics-warmup.mjs'
 
 const THREE = { RGBAFormat:1023, UnsignedByteType:1009 }
 const texture = (size=64) => ({ isTexture:true, isCanvasTexture:true, version:1, source:{},
@@ -151,4 +151,85 @@ test('cancellation, missing features and upload failure leave gameplay alone',()
   delete f.view.requestIdleCallback
   textureWarmup(f.g).chapter()
   assert.equal(f.queue.size,0)
+})
+
+test('title and chapter cards prepare shared rig maps once, one upload per idle slot',()=>{
+  const f=fixture()
+  f.view.ImageBitmap=class { width=2048; height=2048 }
+  const bitmap=()=>({...texture(),isCanvasTexture:false,image:new f.view.ImageBitmap()})
+  const rig=()=>({isSkinnedMesh:true,material:{map:bitmap(),normalMap:bitmap(),roughnessMap:bitmap()}})
+  const infected=rig(),personnel=rig()
+  const warm=textureWarmup(f.g,{infected,personnel})
+  warm.chapter()
+  f.tick(0)
+  assert.equal(f.uploads.length,0)
+  f.tick()
+  assert.deepEqual(f.uploads,[infected.material.map])
+  f.game.state='playing'
+  f.drain()
+  assert.equal(f.uploads.length,1)
+  f.game.state='intro'
+  warm.chapter()
+  f.drain()
+  assert.deepEqual(f.uploads,Object.values(infected.material))
+  f.game.state='paused';f.view.card='chapter2'
+  f.renderer.properties.add(personnel.material.normalMap.source)
+  warm.chapter()
+  f.drain()
+  assert.deepEqual(f.uploads.slice(3),[personnel.material.map,personnel.material.roughnessMap])
+  warm.chapter()
+  f.drain()
+  assert.equal(warm.uploaded(),5)
+})
+
+function streamFixture(){
+  const f=fixture(),chunks=[],uploaded=[]
+  f.g.player={pos:{x:0,z:0}}
+  f.g.THREE={StaticDrawUsage:35044}
+  f.game.state='playing'
+  f.renderer.harborInitAttribute=(mesh,attr)=>{uploaded.push(attr);return true}
+  const attribute=(size=1024)=>({isBufferAttribute:true,usage:35044,array:new Uint8Array(size)})
+  function chunk(x,attributes){
+    const mesh={children:[],visible:true,isMesh:true,geometry:{attributes,index:attribute()}}
+    const root={children:[mesh],visible:false,parent:f.g.scene}
+    chunks.push({root,bounds:{minX:x,maxX:x+1,minZ:0,maxZ:1}})
+    return {mesh,root}
+  }
+  let stream
+  return {...f,get stream(){return stream??=chunkWarmup(f.g,chunks)},chunk,uploaded,attribute}
+}
+
+test('walking toward the next chunk streams only static vertex attributes without revealing it',()=>{
+  const f=streamFixture()
+  const {g,chunk,attribute,uploaded,queue,tick}=f
+  const a=attribute(131072),b=attribute(),c=attribute()
+  chunk(121,{position:c})
+  const {root}=chunk(98,{position:a,normal:b,uv:a,oversize:attribute(524289),dynamic:{...attribute(),usage:35048}})
+  const {stream}=f
+  stream.approach();stream.approach()
+  assert.equal(queue.size,1)
+  tick(0)
+  assert.equal(uploaded.length,0)
+  stream.approach();tick()
+  assert.deepEqual(uploaded,[a])
+  stream.approach();tick()
+  assert.deepEqual(uploaded,[a,b])
+  assert.equal(root.visible,false)
+  assert.equal(queue.size,0)
+  g.player.pos.x=25
+  stream.approach();tick()
+  assert.deepEqual(uploaded,[a,b,c])
+  assert.deepEqual(stream.snapshot(),{uploads:3,bytes:133120})
+})
+
+test('do not touch buffers after a teleport, pause, context loss, removal or disposal',()=>{
+  for(const change of [f=>f.g.player.pos.x=-500,f=>f.game.state='paused',
+    f=>f.view.lost=true,f=>f.view.document.hidden=true,(_,root)=>root.parent=null,f=>f.stream.dispose()]){
+    const f=streamFixture()
+    const {root}=f.chunk(99,{position:f.attribute()})
+    f.stream.approach()
+    change(f,root)
+    f.drain()
+    assert.equal(f.uploaded.length,0)
+  }
 })

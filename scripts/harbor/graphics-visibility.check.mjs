@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { nativeFixture } from './campaign-ch2.check.mjs'
-import { flashlightShadow, placeStaticBatch, reflectionVisible } from './graphics-visibility.mjs'
+import { flashlightShadow, placeStaticBatch, reflectionVisible, staticMeshBounds } from './graphics-visibility.mjs'
 
 const { T } = await nativeFixture()
 function camera(x, pitch=0) {
@@ -71,4 +71,39 @@ test('zero intensity keeps the initial shadow texture and skips subsequent updat
   assert.equal(light.shadow.map,map)
   beam.dispose()
   assert.equal(light.shadow.autoUpdate,true)
+})
+
+test('static merged mesh keeps native sort sphere and retests separate views and changed geometry',()=>{
+  const geometry=new T.BoxGeometry(1,30,1),mesh=new T.Mesh(geometry,new T.MeshBasicMaterial())
+  mesh.position.set(15,0,-5)
+  mesh.updateMatrixWorld(true)
+  const local=new T.Box3().setFromBufferAttribute(geometry.attributes.position)
+  staticMeshBounds(mesh,local)
+  const main=frustum(camera(0))
+  assert.ok(main.intersectsObject(mesh))
+  assert.equal(mesh.harborIntersects(main),false)
+  assert.equal(mesh.harborIntersects(frustum(camera(15))),true)
+  assert.deepEqual(Array.from(geometry.boundingSphere.center.toArray()),[0,0,0])
+  mesh.position.x=0;mesh.updateMatrixWorld(true)
+  assert.equal(mesh.harborIntersects(main),true)
+  mesh.position.x=15;mesh.updateMatrixWorld(true)
+  geometry.attributes.position.needsUpdate=true
+  assert.equal(mesh.harborIntersects(main),true)
+  geometry.dispose();mesh.material.dispose()
+})
+
+test('container matrices stay local and the narrow phase accounts for the parent offset',()=>{
+  const geometry=new T.BoxGeometry(),mesh=new T.InstancedMesh(geometry,new T.MeshBasicMaterial(),2)
+  geometry.computeBoundingBox()
+  const group=new T.Group()
+  group.position.set(-30,0,-8);group.add(mesh);group.updateMatrixWorld(true)
+  const offsets=[0,50].map(x=>new T.Matrix4().makeTranslation(x,2,0))
+  placeStaticBatch(T,mesh,geometry.boundingBox,offsets,group.matrixWorld.clone())
+  assert.equal(mesh.harborIntersects(frustum(camera(0))),false)
+  assert.equal(mesh.harborIntersects(frustum(camera(-30))),true)
+  assert.equal(mesh.harborIntersects(frustum(camera(20))),true)
+  assert.equal(mesh.boundingBox.min.x,-.5)
+  group.position.z=0;group.updateMatrixWorld(true)
+  assert.equal(mesh.harborIntersects(frustum(camera(0))),true)
+  mesh.dispose();geometry.dispose();mesh.material.dispose()
 })

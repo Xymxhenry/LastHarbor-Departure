@@ -1,4 +1,4 @@
-import { placeStaticBatch } from './graphics-visibility.mjs'
+import { placeStaticBatch, staticMeshBounds } from './graphics-visibility.mjs'
 import { installChapter2Obstacles } from './campaign-ch2-obstacles.mjs'
 import { CH2, CH2_CONTAINERS, CH2_BOOTH, CH2_BOOTHS, CH2_SAFE_ZONES, CH2_OBSTACLES, getChapter2Colliders, getChapter2Interiors } from './campaign-ch2-layout.mjs'
 
@@ -247,6 +247,7 @@ export function buildChapter2Environment(g) {
       chunk.root.traverse(mesh=>{
         if (!mesh.isMesh) return
         const box=mesh.isInstancedMesh ? mesh.boundingBox.clone() : new T.Box3().setFromBufferAttribute(mesh.geometry.attributes.position)
+        if(mesh.parent===merged&&!borrowedGeometry.has(mesh.geometry))staticMeshBounds(mesh,box)
         bounds.union(box.applyMatrix4(mesh.matrixWorld))
       })
       chunk.bounds={minX:bounds.min.x,maxX:bounds.max.x,minZ:bounds.min.z,maxZ:bounds.max.z}

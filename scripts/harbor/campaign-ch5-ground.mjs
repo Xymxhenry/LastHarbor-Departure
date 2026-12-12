@@ -30,30 +30,42 @@ export function berthGround(g,bounds,radius,height){
   const inside=(x,z)=>x>=minX+radius-EPS&&x<=maxX-radius+EPS&&z>=minZ+radius-EPS&&z<=maxZ-radius+EPS
   const solid=b=>!b.bulletOnly&&b.max.y>STEP&&b.min.y<height
   let version,obstacles=[],doors=[],mask=null
+  const members=new Set()
   function sync(){
     // Native builds replace the grid (including on reset). The rising
     // shutters also cross each body's height between native rebuilds.
     const next=nav._grid().blocked
     if(next===version&&doors.every(d=>solid(d.box)===d.closed))return
-    version=next;mask=null;obstacles=[];doors=[]
+    version=next;mask=null;obstacles=[];doors=[];members.clear()
     for(const b of boxes){
       if(b.max.x<minX||b.min.x>maxX||b.max.z<minZ||b.min.z>maxZ)continue
       if(b.tag?.startsWith('campaign-ch5-warehouse-'))doors.push({box:b,closed:solid(b)})
-      if(solid(b))obstacles.push(b)
+      if(solid(b)){obstacles.push(b);members.add(b)}
     }
+  }
+  function nearby(x,z,reach){
+    // The two finest shared grids cover short steps and local waypoints.
+    // They also contain scenery outside this body's height and berth.
+    const local=reach<=8&&g.physics.spatial?.near(x,z,reach)
+    return local&&local.length<obstacles.length?local:obstacles
   }
   function free(x,z){
     if(!inside(x,z))return false
-    for(const b of obstacles)if(x>b.min.x-radius&&x<b.max.x+radius&&z>b.min.z-radius&&z<b.max.z+radius&&distance2(x,z,b)<r2)return false
+    for(const b of nearby(x,z,radius)){
+      if(x>b.min.x-radius&&x<b.max.x+radius&&z>b.min.z-radius&&z<b.max.z+radius&&
+        members.has(b)&&distance2(x,z,b)<r2)return false
+    }
     return true
   }
   function clear(a,b){
     if(!inside(a.x,a.z)||!inside(b.x,b.z))return false
     const left=Math.min(a.x,b.x)-radius,right=Math.max(a.x,b.x)+radius
     const near=Math.min(a.z,b.z)-radius,far=Math.max(a.z,b.z)+radius
-    for(const box of obstacles){
+    // Query the whole swept body, including the radius at both ends.
+    const reach=Math.max(right-left,far-near)*.5+1e-7
+    for(const box of nearby((left+right)*.5,(near+far)*.5,reach)){
       if(box.max.x<left||box.min.x>right||box.min.z>far||box.max.z<near)continue
-      if(touches(a,b,box,r2))return false
+      if(members.has(box)&&touches(a,b,box,r2))return false
     }
     return true
   }
