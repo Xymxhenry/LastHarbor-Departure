@@ -65,13 +65,22 @@ export function berthGround(g,bounds,radius,height){
     if(mask)return
     mask=new Uint8Array(width*depth)
     queue??=new Int32Array(mask.length);parent??=new Int32Array(mask.length)
-    for(let i=0;i<mask.length;i++)if(!inside(wx(i),wz(i)))mask[i]=1
+    // The inset rectangle is constant across a row. Fill its borders once
+    // instead of testing every cell on every shutter transition.
+    const inset=Math.ceil((radius-EPS)*SCALE)
+    const lastX=Math.floor((maxX-minX-radius+EPS)*SCALE)
+    const lastZ=Math.floor((maxZ-minZ-radius+EPS)*SCALE)
+    mask.fill(1,0,inset*width)
+    for(let z=inset;z<=lastZ;z++){
+      mask.fill(1,z*width,z*width+inset)
+      mask.fill(1,z*width+lastX+1,(z+1)*width)
+    }
+    mask.fill(1,(lastZ+1)*width)
     for(const b of obstacles){
       const x0=Math.max(0,Math.floor((b.min.x-radius-minX)*SCALE)),x1=Math.min(width-1,Math.ceil((b.max.x+radius-minX)*SCALE))
       const z0=Math.max(0,Math.floor((b.min.z-radius-minZ)*SCALE)),z1=Math.min(depth-1,Math.ceil((b.max.z+radius-minZ)*SCALE))
       for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
-        const i=z*width+x
-        if(distance2(wx(i),wz(i),b)<r2)mask[i]=1
+        if(distance2(minX+x/SCALE,minZ+z/SCALE,b)<r2)mask[z*width+x]=1
       }
     }
   }
@@ -91,22 +100,30 @@ export function berthGround(g,bounds,radius,height){
     }
     return best
   }
-  const offsets=[1,-1,width,-width]
   function detour(from,to,approach){
     raster()
     const start=anchor(from)
     let end=approach?-1:anchor(to)
     if(start<0||(!approach&&end<0))return null
-    // Reuse a bounded, four-connected flood. Smoothing is continuous,
-    // so a diagonal cannot cut through a solid corner.
-    parent.fill(-1);parent[start]=start;queue[0]=start
-    let count=1
-    for(let head=0;head<count&&(end<0||parent[end]===-1);head++){
-      const i=queue[head]
-      for(let j=0;j<4;j++){
-        const k=i+offsets[j]
-        if(!mask[k]&&parent[k]===-1){parent[k]=i;queue[count++]=k}
+    // Copy 0 (unvisited) / 1 (blocked) and record predecessors in place.
+    // Both body radii leave a solid outer ring, so no predecessor is 0 or 1.
+    parent.set(mask);parent[start]=start;queue[0]=start
+    let head=0,count=1
+    function reachable(target){
+      // Resume the same flood for successive approach candidates. Preserve
+      // the original tie order and stop once this anchor is reachable.
+      while(head<count&&parent[target]===0){
+        const i=queue[head++]
+        let k=i+1
+        if(parent[k]===0){parent[k]=i;queue[count++]=k}
+        k=i-1
+        if(parent[k]===0){parent[k]=i;queue[count++]=k}
+        k=i+width
+        if(parent[k]===0){parent[k]=i;queue[count++]=k}
+        k=i-width
+        if(parent[k]===0){parent[k]=i;queue[count++]=k}
       }
+      return parent[target]>1
     }
     if(approach){
       // Pick a reachable edge of the gap, not simply the closest cell on
@@ -121,12 +138,12 @@ export function berthGround(g,bounds,radius,height){
           const q=next.clone().lerp(a,steps?i/steps:1)
           if(!free(q.x,q.z))continue
           const cell=anchor(q)
-          if(cell>=0&&parent[cell]!==-1){end=cell;break}
+          if(cell>=0&&reachable(cell)){end=cell;break}
         }
         next=a
       }
     }
-    if(end<0||parent[end]===-1)return null
+    if(end<0||!reachable(end))return null
     const chain=approach?[]:[to.clone()]
     for(let i=end;;i=parent[i]){chain.push(point(i));if(i===start)break}
     const path=[]
