@@ -13,7 +13,7 @@ const source=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')
 const body=parse(source).program.body[0].expression.callee.body.body
 const combatNode=body.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='zv')
 const nativeCombat=Function(`return (${source.slice(combatNode.start,combatNode.end)})`)()
-function fixture({canAttack=()=>true}={}) {
+function fixture({canAttack=()=>true,interruptOnHit=false}={}) {
   const listeners=new Map(),records=[],plays=[]
   const events={on(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},off(name,fn){listeners.get(name)?.delete(fn)},emit(name,data){records.push({name,data});for(const fn of listeners.get(name)||[])fn(data)}}
   const physics=native.g.physics
@@ -30,7 +30,7 @@ function fixture({canAttack=()=>true}={}) {
   mesh.add(bone);root.add(mesh);root.updateMatrixWorld(true)
   const skeleton=new T.Skeleton([bone]);mesh.bind(skeleton)
   const instance={root,mesh,skeleton},animation={playClip(index,options){plays.push({index,options})},update(){},stop(){}}
-  const target=installCharacterTarget(g,instance,{animation,canAttack,clipFor:role=>({Hit:5,Death:8})[role]})
+  const target=installCharacterTarget(g,instance,{animation,canAttack,interruptOnHit,clipFor:role=>({Hit:5,Death:8})[role]})
   return {g,target,instance,records,plays,setNativeHit(hit){nativeHit=hit},cleanup(){target.dispose();geometry.dispose();mesh.material.dispose();skeleton.dispose()}}
 }
 test('native weapon damage hits the current skinned surface, respects walls and nearest native targets',()=>{
@@ -212,9 +212,10 @@ test('zero-start lunge checks real range, facing, wall and peers during its boun
       if(mode==='hit'||mode==='death')f.target.actor.damage(mode==='hit'?1:200,new T.Vector3(),new T.Vector3(),'body')
       if(mode==='disabled')f.target.setEnabled(false)
       if(mode==='player-disabled')f.g.player.enabled=false
-      f.target.update(1.5);assert.equal(f.g.player.health,100,mode)
+      const expectedHealth=mode==='hit'?85:100
+      f.target.update(1.5);assert.equal(f.g.player.health,expectedHealth,mode)
       allowed=true;f.g.player.pos.z=f.target.actor.pos.z+1
-      f.target.update(.2);assert.equal(f.g.player.health,100,'no late contact after window/cancellation')
+      f.target.update(.2);assert.equal(f.g.player.health,expectedHealth,'no late contact after window/cancellation')
     }finally{f.cleanup()}
   }
   const f=fixture(),spec={clip:6,duration:1.958,contactStart:0,contactEnd:.9,lungeSpeed:2.4}
@@ -242,4 +243,26 @@ test('state restoration preserves enable state, validates before mutation and ne
     assert.equal(target.snapshot().attack,null)
     target.reset();assert.equal(target.actor.hp,200)
   }finally{f.cleanup()}
+})
+
+test('ordinary damage cannot restart a clip or cancel or duplicate a contact, but the clip lab can opt into interruption',()=>{
+  for(const interruptOnHit of [false,true]){
+    const f=fixture({interruptOnHit}),{target,g,plays}=f
+    try{
+      assert.ok(target.beginAttack({clip:4,duration:1,contactStart:.3,contactEnd:.65}))
+      for(let i=0;i<10;i++){
+        assert.equal(target.actor.damage(3,new T.Vector3(),null,'body'),false)
+        target.update(.1)
+      }
+      target.update(.01)
+      assert.equal(target.actor.hp,170);assert.equal(target.snapshot().attack,null)
+      assert.equal(g.player.health,interruptOnHit?100:85)
+      assert.equal(plays.filter(p=>p.index===5).length,interruptOnHit?10:0)
+      assert.equal(plays.filter(p=>p.index===4).length,1)
+      const events=target.snapshot().events
+      assert.equal(events.filter(e=>e.type==='hit').length,10)
+      assert.equal(events.filter(e=>e.type==='attack-contact').length,interruptOnHit?0:1)
+      assert.equal(events.filter(e=>e.type==='attack-cancelled').length,interruptOnHit?1:0)
+    }finally{f.cleanup()}
+  }
 })

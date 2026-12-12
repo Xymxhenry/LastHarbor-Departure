@@ -169,3 +169,18 @@ test('retirement removes only CH4 native actors, bolts and loop voices; retry re
     assert.deepEqual(d.snapshot().activeByType,{soldier:6,hound:4})
   }finally{f.dispose()}
 })
+
+test('CH4 pause clears a live attack only for the matching native activation',async()=>{
+  const f=await fixture(),{g,T,director:d}=f
+  try{
+    const other=g.enemies.spawn('hound',new T.Vector3(-65,0,-110),{state:'idle',passive:true})
+    d.start();f.tick()
+    const owned=d.members.find(m=>m.type==='hound').enemy
+    for(const actor of [owned,other]){
+      actor.es='burst';actor.esT=.15;actor.shots=2
+    }
+    g.events.emit('game:state',{state:'paused'})
+    assert.deepEqual([owned.es,owned.esT,owned.shots],['move',0,0])
+    assert.deepEqual([other.es,other.esT,other.shots],['burst',.15,2])
+  }finally{f.dispose()}
+})

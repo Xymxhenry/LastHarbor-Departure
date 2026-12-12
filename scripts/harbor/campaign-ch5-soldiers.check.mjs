@@ -156,3 +156,19 @@ test('CH5 pause, narrative, retirement and repeated respawn reuse actors without
     }
   }finally{f.dispose()}
 })
+
+test('CH5 third-party hits cannot hijack a committed attack or reset its cadence',()=>{
+  const f=fixture()
+  try{
+    f.until(()=>f.snapshot().state==='TRACK','must start tracking the infected')
+    const shooter=f.soldiers.members[0].target.actor
+    for(let i=0;i<24;i++){
+      f.combat.damageFrom(f.g.player,shooter,1,shooter.pos.clone(),null)
+      f.tick(.05)
+      assert.equal(f.snapshot().opponentId,'ch5-infected-1')
+      assert.ok(!['HIT','DEAD'].includes(f.snapshot().state))
+    }
+    assert.equal(shooter.hp,76);assert.equal(f.infected.actor.hp,180)
+    assert.equal(f.snapshot().burstRemaining,0);assert.equal(f.snapshot().shots,4);assert.equal(f.g.player.health,1000)
+  }finally{f.dispose()}
+})

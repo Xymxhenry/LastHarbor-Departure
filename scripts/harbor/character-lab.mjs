@@ -17,7 +17,7 @@ export async function installCharacterLab(g,equipment) {
   const mapping=Object.fromEntries(roles.map(role=>[role,INFECTED_CLIPS[role].index])),assignments=[]
   let index=0,loop=false,combat=false,notice='已载入你确认的11段动作标记；B 试听，P 打开面板。',audioIndex=0,uiElapsed=0
   const map=installCampaignM1(g,equipment,{chapter1:true,objective:()=> '单体诊断 · 动作标记已载入 · 非章节通关'})
-  const target=installCharacterTarget(g,instance,{animation,clipFor:role=>mapping[role],
+  const target=installCharacterTarget(g,instance,{animation,interruptOnHit:true,clipFor:role=>mapping[role],
     onStop:()=>voice.stop(),onAttack:()=>voice.play('attack',instance.root.position),onChange:()=>{uiElapsed=1}})
   target.setEnabled(false)
   g.scene.add(instance.root)

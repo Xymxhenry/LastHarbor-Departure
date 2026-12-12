@@ -1,13 +1,14 @@
 // Apply each group to the named TOP-LEVEL native factory FunctionDeclaration.
 // Nested x/S/w/_ names are deliberately matched inside that one audited node.
-// With no chapter5 owner all branches retain their exact original behavior.
+// Unclaimed native actors retain the original behavior. CH1 and CH5 mark
+// a lethal activation for visual-only retirement in bindRobotCancellation.
 export const CH5_NATIVE_ADAPTERS=[
   {scope:'Q_',name:'ch5GullTarget',replacements:[
     ['let b=s.player,m=i.t;', 'let b=i.chapter5?.owns(d)?i.chapter5.target(d):s.player,m=i.t;'],
     ['if(d.pos.addScaledVector(d.vel,y),!d.hoverFixed)',
       'if(i.chapter5?.owns(d)?i.chapter5.moveGull(d,y):d.pos.addScaledVector(d.vel,y),!d.hoverFixed)'],
     ['s.combat.explode(d.pos,Pn.explodeRadius,Pn.explodeDamage,"enemy")',
-      's.combat.explode(d.pos,Pn.explodeRadius,Pn.explodeDamage,"enemy",d)'],
+      'd.campaignCrashCancelledId!==d.id&&s.combat.explode(d.pos,Pn.explodeRadius,Pn.explodeDamage,"enemy",d)'],
   ]},
   {scope:'iM',name:'ch5HoundTarget',replacements:[
     ['let T=s.player;if(!T)return;', 'let T=i.chapter5?.owns(m)?i.chapter5.target(m):s.player;if(!T)return;'],

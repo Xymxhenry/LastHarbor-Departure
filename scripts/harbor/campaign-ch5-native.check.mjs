@@ -89,14 +89,14 @@ test('M5 native melee requires facing the live target even inside the native omn
   }finally{f.dispose()}
 })
 
-test('M5 falling gull uses native crash/explosion and damages GLB enemies without company friendly fire',async()=>{
+test('M5 native crash still retires the gull, but a dead owner cannot inflict new damage',async()=>{
   const f=await robotFixture(),{g,v,combat:c,bridge:b}=f
   try{
     const gull=g.enemies.spawn('gull',v(0,2,0),{yaw:0});b.register(gull)
     const infected=f.person('infected','infected',v(1,0,0)),soldier=f.person('soldier','soldier',v(-1,0,0))
     c.damageFrom(g.player,gull,45,gull.pos.clone(),null);assert.equal(gull.alive,false)
     f.advance(3)
-    assert.equal(gull.active,false);assert.ok(infected.hp<200);assert.equal(soldier.hp,200)
+    assert.equal(gull.active,false);assert.equal(infected.hp,200);assert.equal(soldier.hp,200)
     assert.equal(f.events.filter(e=>e.name==='enemy:killed'&&e.data.enemy===gull).length,1)
   }finally{f.dispose()}
 })
@@ -135,7 +135,7 @@ test('M5 stale release callbacks cannot unregister a newly activated generation 
   }finally{f.dispose()}
 })
 
-test('M5 a dead gull retains the ownership of in-flight bolts until explicit cleanup',async()=>{
+test('M5 a dead gull retains ownership through bolt cancellation and cannot deal delayed damage',async()=>{
   const f=await robotFixture(),{g,v,combat:c,bridge:b}=f
   try{
     const gull=g.enemies.spawn('gull',v(0,5,0),{yaw:0});b.register(gull)
@@ -144,10 +144,12 @@ test('M5 a dead gull retains the ownership of in-flight bolts until explicit cle
     const bolt=g.enemies.debug.bolts.find(x=>x.on)
     c.damageFrom(g.player,gull,45,gull.pos.clone(),null)
     assert.equal(gull.alive,false);assert.equal(bolt.owner,gull);assert.equal(bolt.ownerId,gull.id)
+    assert.equal(bolt.on,false,'cancellation is synchronous with native death')
     f.advance(.1)
-    assert.equal(victim.hp,193);assert.equal(bolt.on,false)
-    const hit=c.snapshot().history.filter(e=>e.type==='damage'&&e.victim==='victim').at(-1)
-    assert.equal(hit.attacker,gull.id);assert.equal(hit.amount,7)
+    assert.equal(victim.hp,200);assert.equal(bolt.on,false)
+    assert.equal(c.snapshot().history.filter(e=>e.type==='damage'&&e.victim==='victim').length,0)
+    assert.equal(c.fire(gull,v(0,1,0),v(0,0,1),8,7).hit,false)
+    assert.equal(c.damageFrom(gull,victim,7,v(0,1,5),null),false);assert.equal(victim.hp,200)
     g.enemies.debug.ctx.fireBolt(v(0,1,0),v(1,0,0),gull)
     assert.equal(b.snapshot().bolts,1)
     b.clearOwned();assert.equal(b.snapshot().bolts,0);assert.equal(g.enemies.debug.bolts.some(x=>x.on&&x.owner===gull),false)
@@ -164,5 +166,39 @@ test('M5 derived native factories with no owned hook retain legacy player-only d
     assert.equal(g.combat.enemyShot(v(0,1,0),v(0,0,1),{owner:dog,damage:5,range:20}),true)
     g.enemies.debug.ctx.fireBolt(v(0,1,0),v(0,0,1),gull);g.enemies.update(.05)
     assert.equal(g.player.health,988)
+  }finally{f.dispose()}
+})
+
+test('M5 nonlethal damage leaves the robot engagement and hostile target intact',async()=>{
+  const f=await robotFixture(),{g,v,combat:c,bridge:b}=f
+  try{
+    const victim=f.person('victim','infected',v(0,0,10))
+    const dog=g.enemies.spawn('hound',v(),{yaw:0});b.register(dog)
+    for(let i=0;i<120&&dog.mode!=='engage';i++)f.tick()
+    assert.equal(dog.mode,'engage');assert.equal(c.targetFor(dog).id,victim.id)
+    const prior=[dog.atk,dog.es,dog.esT]
+    for(let i=0;i<5;i++)c.damageFrom(g.player,dog,1,dog.pos.clone(),null)
+    assert.equal(dog.hp,135);assert.equal(dog.mode,'engage');assert.equal(c.targetFor(dog).id,victim.id)
+    assert.deepEqual([dog.atk,dog.es,dog.esT],prior)
+  }finally{f.dispose()}
+})
+
+test('M5 pause and player death discard owned attacks while leaving unrelated native generations alone',async()=>{
+  const f=await robotFixture(),{g,v,bridge:b}=f
+  try{
+    const dog=g.enemies.spawn('hound',v(),{yaw:0}),gull=g.enemies.spawn('gull',v(0,5,0),{yaw:0})
+    const other=g.enemies.spawn('gull',v(18,5,0),{passive:true})
+    b.register(dog);b.register(gull)
+    for(const event of ['game:state','player:dead']){
+      dog.es='wind';dog.esT=.12
+      gull.atk='burst';gull.shots=2
+      g.enemies.debug.ctx.fireBolt(gull.pos,v(0,0,1),gull)
+      g.enemies.debug.ctx.fireBolt(other.pos,v(0,0,1),other)
+      g.events.emit(event,{state:'paused'})
+      assert.equal(gull.atk,'idle');assert.equal(gull.shots,0)
+      assert.equal(dog.es,'move');assert.equal(dog.esT,0)
+      assert.equal(b.snapshot().bolts,0)
+      assert.ok(g.enemies.debug.bolts.some(p=>p.on&&p.owner===other))
+    }
   }finally{f.dispose()}
 })

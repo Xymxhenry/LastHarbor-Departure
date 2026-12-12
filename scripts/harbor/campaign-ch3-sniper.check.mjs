@@ -47,18 +47,23 @@ test('production sniper controller deals exactly one native HP call and cancels 
   }finally{f.dispose()}
 })
 
-test('native actor Hit/Death cancels attacks, saves death and never duplicates the single registered target',async()=>{
+test('native sniper keeps aim through sustained damage, cancels on death, and cannot repeat a saved death',async()=>{
   const f=await fixture()
   try{
-    f.until('LOCK');const p=new f.T.Vector3(8,6.5,-154),d=new f.T.Vector3(0,0,-1)
-    f.sniper.target.actor.damage(40,p,d,'body');assert.equal(f.roles.at(-1),'Hit')
-    f.tick(.2);assert.deepEqual(f.hits,[])
+    f.until('TRACK');const p=new f.T.Vector3(8,6.5,-154),d=new f.T.Vector3(0,0,-1)
+    for(let i=0;i<15;i++){
+      f.sniper.target.actor.damage(2,p,d,'body')
+      assert.equal(f.sniper.snapshot().recovery,0);f.tick(.05)
+    }
+    assert.ok(!f.roles.includes('Hit'));assert.deepEqual(f.hits,[40])
+    f.until('LOCK');const before=f.sniper.snapshot().core
+    f.sniper.target.actor.damage(10,p,d,'body');assert.deepEqual(f.sniper.snapshot().core,before)
     f.sniper.target.actor.damage(160,p,d,'body');assert.equal(f.roles.at(-1),'Death');assert.equal(f.defeated(),1)
     const dead=JSON.parse(JSON.stringify(f.sniper.capture()))
-    f.tick(20);assert.deepEqual(f.hits,[]);assert.equal(f.sniper.snapshot().core.state,'DEAD')
+    f.tick(20);assert.deepEqual(f.hits,[40]);assert.equal(f.sniper.snapshot().core.state,'DEAD')
     f.sniper.reset(dead,{keepWarning:true});f.tick(10)
     assert.equal(f.sniper.target.actor.alive,false);assert.equal(f.sniper.target.snapshot().raycast.targets,1)
-    assert.equal(f.defeated(),1);assert.deepEqual(f.hits,[])
+    assert.equal(f.defeated(),1);assert.deepEqual(f.hits,[40])
   }finally{f.dispose()}
 })
 

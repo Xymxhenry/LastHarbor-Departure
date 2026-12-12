@@ -221,7 +221,7 @@ test('visible soldiers pursue at 2m/s beyond 15m and all stop at 15m even withou
   }finally{f.dispose()}
 })
 
-test('CH4 approach speed runs at 6.4m/s outside 15m then returns to native aim, burst and hit recovery',()=>{
+test('CH4 approach speed runs at 6.4m/s outside 15m then returns to native aim and burst without hit recovery',()=>{
   const f=fixture([definition()],{approachSpeed:6.4})
   try{
     const m=f.ai.members[0]
@@ -238,8 +238,10 @@ test('CH4 approach speed runs at 6.4m/s outside 15m then returns to native aim, 
     assert.deepEqual(f.hits,[5,5,5,5])
     m.target.actor.damage(1,m.target.actor.pos,v(0,0,1),'body')
     const hitPosition=m.target.actor.pos.clone();f.tick(.1)
-    assert.equal(m.state,'HIT');assert.ok(m.target.actor.pos.distanceTo(hitPosition)<1e-8)
-    f.g.player.pos.copy(point(0,0,-45))
+    assert.equal(m.state,'FIRE');assert.equal(f.ai.capture().members[0].recovery,0);assert.ok(m.target.actor.pos.distanceTo(hitPosition)<1e-8)
+    // With stun removed the first replan already occurs during this second.
+    // Keep the retreat beyond sight but inside nav (z = -205 is a boundary).
+    f.g.player.pos.copy(point(0,0,-44))
     for(let i=0;i<20;i++)f.tick(.05)
     const chasing=m.target.actor.pos.clone();f.tick(.1)
     assert.ok(Math.abs(m.target.actor.pos.distanceTo(chasing)-.64)<1e-6,'retreating beyond 15m restores CH4 approach speed')
@@ -416,7 +418,7 @@ test('continuous native small steps reject member/member and player/member capsu
   }finally{f.dispose()}
 })
 
-test('native target ray registration stays active at distance, uses world priority and Hit/Death interrupt locks',()=>{
+test('native target ray registration stays active at distance, uses world priority and only lethal damage interrupts a lock',()=>{
   const f=fixture()
   try{
     f.g.player.pos.z=-230;f.tick()
@@ -426,7 +428,8 @@ test('native target ray registration stays active at distance, uses world priori
     for(const box of [...f.g.physics.boxes])f.g.physics.removeBox(box)
     f.g.physics.build();f.g.player.pos.z=-170;f.until('LOCK')
     f.ai.members[0].target.actor.damage(40,point(0,1,0),v(0,0,1),'body')
-    assert.equal(f.visuals[0].snapshot().role,'Hit');f.tick(.2);assert.deepEqual(f.hits,[])
+    assert.equal(f.visuals[0].snapshot().role,'Aim');f.tick(.05)
+    assert.equal(f.ai.snapshot().members[0].state,'LOCK');assert.deepEqual(f.hits,[])
     f.ai.members[0].target.actor.damage(60,point(0,1,0),v(0,0,1),'body')
     assert.equal(f.visuals[0].snapshot().role,'Death');f.tick(10);assert.deepEqual(f.hits,[])
     assert.ok(f.changes()>0)
@@ -451,7 +454,7 @@ test('pause/dead/intro cancel pending rounds and owned audio; JSON restore keeps
   }
 })
 
-test('pause, intro, player/actor death, Hit, disable and retry discard all remaining burst rounds',()=>{
+test('pause, intro, player/actor death, disable and retry discard outstanding rounds while hits preserve them',()=>{
   for(const mode of ['pause','intro','player-dead','actor-dead','hit','disable','retry']){
     const f=fixture(undefined,{audio:true})
     try{
@@ -464,6 +467,14 @@ test('pause, intro, player/actor death, Hit, disable and retry discard all remai
       if(mode==='disable')f.g.player.enabled=false
       if(mode==='retry')f.ai.restore(saved)
       f.tick(.1)
+      if(mode==='hit'){
+        assert.equal(f.ai.snapshot().members[0].burstRemaining,2)
+        assert.deepEqual(f.hits,[5,5]);assert.equal(f.voices.size,2)
+        f.tick(.1);f.tick(.1);f.tick(.5)
+        assert.equal(f.ai.snapshot().members[0].burstRemaining,0)
+        assert.deepEqual(f.hits,[5,5,5,5])
+        continue
+      }
       assert.equal(f.ai.snapshot().members[0].burstRemaining,0,mode);assert.deepEqual(f.hits,[5],mode)
       assert.equal(f.voices.size,0,mode)
       if(mode!=='actor-dead'){
@@ -472,6 +483,41 @@ test('pause, intro, player/actor death, Hit, disable and retry discard all remai
       }
     }finally{f.dispose()}
   }
+})
+
+test('repeated hits through TRACK, LOCK and FIRE preserve exactly the same timings, pose, audio and round count',()=>{
+  const run=damaged=>{
+    const f=fixture(undefined,{audio:true})
+    try{
+      const m=f.ai.members[0],states=new Set(),poses=[]
+      f.tick()
+      for(let i=0;i<30;i++){
+        states.add(m.state)
+        if(damaged)m.target.actor.damage(1,point(0,1,0),v(0,0,1),'body')
+        f.tick(.05)
+        const current=f.ai.snapshot().members[0]
+        assert.equal(current.recovery,0)
+        poses.push([current.state,current.visual.role,current.aimElapsed,current.direction,current.burstRemaining,current.burstWait,current.cooldown])
+      }
+      assert.ok(['TRACK','LOCK','FIRE'].every(state=>states.has(state)))
+      assert.equal(m.target.actor.hp,damaged?70:100)
+      assert.equal(f.voices.size,4);assert.deepEqual(f.hits,[5,5,5,5])
+      return {poses,shots:f.ai.snapshot().history.filter(e=>e.type==='shot')}
+    }finally{f.dispose()}
+  }
+  assert.deepEqual(run(true),run(false))
+})
+
+test('legacy HIT checkpoint entries migrate without restoring a pose lock or queued attack',()=>{
+  const f=fixture()
+  try{
+    const saved=json(f.ai.capture())
+    saved.members[0].state='HIT';saved.members[0].recovery=.96;saved.members[0].hp=40
+    f.ai.restore(saved);const m=f.ai.snapshot().members[0]
+    assert.equal(m.state,'IDLE');assert.equal(m.hp,40);assert.equal(m.recovery,0)
+    assert.equal(m.visual.role,'Idle');assert.equal(m.burstRemaining,0)
+    f.tick();assert.equal(f.ai.snapshot().members[0].state,'TRACK');assert.deepEqual(f.hits,[])
+  }finally{f.dispose()}
 })
 
 test('lethal first bullet synchronously cancels all remaining rounds and other shooters',()=>{

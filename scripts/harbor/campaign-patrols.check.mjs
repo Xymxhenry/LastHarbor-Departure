@@ -318,3 +318,20 @@ test('complete revised CH1 geometry admits distributed safe entries from power, 
   }
   f.layer.dispose()
 })
+
+test('CH1 patrols retain active timers on damage, cancel on pause and clear lethal projectiles', async () => {
+  const f = await fixture(), { g } = f
+  f.patrols.activate(); f.advance(5, false)
+  const gull = f.actors().find(actor => actor.type === 'gull')
+  const dog = f.actors().find(actor => actor.type === 'hound')
+  gull.atk = 'tele'; gull.atkT = .3; dog.es = 'wind'; dog.esT = .15
+  for (const actor of [gull, dog]) actor.damage(1, actor.pos.clone(), null, 'body')
+  assert.deepEqual([gull.atk, gull.atkT, dog.es, dog.esT], ['tele', .3, 'wind', .15])
+  g.events.emit('game:state', { state: 'paused' })
+  assert.deepEqual([gull.atk, gull.atkT, dog.es, dog.esT], ['idle', 0, 'move', 0])
+  g.enemies.debug.ctx.fireBolt(gull.pos, new T.Vector3(0, 0, 1), gull)
+  const bolt = g.enemies.debug.bolts.find(b => b.on && b.owner === gull)
+  assert.ok(bolt)
+  f.kill(gull)
+  assert.equal(bolt.on, false)
+})

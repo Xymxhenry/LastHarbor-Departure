@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { parse } from '@babel/parser'
 import { installCampaignGuard } from './campaign-guard.mjs'
 import { CH1 } from './campaign-ch1-layout.mjs'
+import { CH5_NATIVE_ADAPTERS } from './campaign-ch5-native-adapters.mjs'
 import { buildCampaignSectors } from './campaign-sectors.mjs'
 
 // Real native Three, physics, combat, actor factories, AI and damage. Only
@@ -32,11 +33,18 @@ const boltAnchor = 'G.from.copy(T),G.len=0'
 assert.equal(enemySource.split(boltAnchor).length, 2)
 assert.ok(enemySource.includes('fireBolt(T,D,C){'))
 const boltStart = nativeEnemies.start + enemySource.indexOf(boltAnchor)
-// Integration owner must apply exactly this ownership-only AST adapter to Em.
-// No sensing, attack, damage or death code is replaced by this fixture.
+// Include the production Q_ adapter so the native fall plays through to
+// retirement with the same activation-ID check as the campaign bundle.
+const gull = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'Q_')
+let gullSource = source.slice(gull.start,gull.end)
+for (const [before,after] of CH5_NATIVE_ADAPTERS.find(a => a.scope === 'Q_').replacements) {
+  assert.equal(gullSource.split(before).length, 2)
+  gullSource = gullSource.replace(before,after)
+}
+edits.push({ start: gull.start, end: gull.end, value: gullSource })
 edits.push({ start: boltStart, end: boltStart + boltAnchor.length,
   value: `${boltAnchor},G.owner=C,G.ownerId=C.id` })
-assert.equal(edits.length, 3)
+assert.equal(edits.length, 4)
 let prefix = source.slice(nodes[0].start, nodes.at(-1).end)
 for (const edit of edits.sort((a,b) => b.start - a.start)) {
   const start = edit.start - nodes[0].start, end = edit.end - nodes[0].start
@@ -412,4 +420,30 @@ test('presentation alone holds native simulation, and scan checkpoints preserve 
   assert.deepEqual(f.guard.snapshot().scan,saved.scan)
   assert.equal(f.events.length,count)
   assert.equal(f.guard.snapshot().shots,saved.shots)
+})
+
+test('CH1 cancels a dead guard gull immediately, preserving its fall and unrelated pool activations', async () => {
+  const f = await fixture(); f.hostile()
+  const { g } = f, gull = f.actors().find(actor => actor.type === 'gull')
+  for (const actor of f.actors()) if (actor !== gull) f.kill(actor)
+  const launch = g.player.pos.clone().add(new T.Vector3(0, 2, 0))
+  gull.pos.copy(launch)
+  g.enemies.debug.ctx.fireBolt(launch, new T.Vector3(0, -1, 0), gull)
+  const bolt = g.enemies.debug.bolts.find(b => b.on && b.owner === gull)
+  assert.ok(bolt)
+  const original = g.combat.explode
+  let crashes = 0
+  g.combat.explode = (...args) => { crashes++; return original.apply(g.combat, args) }
+  f.kill(gull)
+  assert.equal(bolt.on, false)
+  assert.equal(gull.active, true)
+  f.advance(3)
+  assert.equal(gull.active, false)
+  assert.ok(f.effects.includes('explosion'))
+  assert.equal(crashes, 0); assert.deepEqual(f.damage, [])
+  const next = g.enemies.spawn('gull', launch, { passive: true })
+  assert.equal(next, gull)
+  assert.notEqual(next.id, bolt.ownerId)
+  f.kill(next); f.advance(3)
+  assert.equal(crashes, 1)
 })

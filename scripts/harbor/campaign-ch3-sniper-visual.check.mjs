@@ -93,7 +93,7 @@ test('real Aim/Fire clips, three yaws and up/down targets keep both palms and ac
   }finally{v.dispose();r.dispose()}
 })
 
-test('repeat role dispatch, paused evaluation, reset and direct native target Hit/Death use one mixer',async()=>{
+test('repeat role dispatch, paused evaluation, reset and surviving damage and terminal death use one mixer',async()=>{
   const r=await resources(),v=createSniperVisual({THREE:T},r),listeners=new Map()
   const events={on(n,f){if(!listeners.has(n))listeners.set(n,new Set());listeners.get(n).add(f)},off(n,f){listeners.get(n)?.delete(f)},emit(n,e){for(const f of listeners.get(n)||[])f(e)}}
   const g={THREE:T,events,enemies:{raycast:()=>null},physics:{raycast:()=>null},game:{state:'playing',run:{time:0}},player:{alive:true}}
@@ -104,10 +104,12 @@ test('repeat role dispatch, paused evaluation, reset and direct native target Hi
     const captured=v.animation.capture(),count=v.animation.updateCount()
     v.setState('Fire');v.update(0);assert.deepEqual(v.animation.capture(),captured);assert.equal(v.animation.updateCount(),count)
     target.actor.damage(20,new T.Vector3(),new T.Vector3(0,0,-1),'body')
-    assert.equal(v.snapshot().role,'Hit');assert.equal(v.animation.snapshot().index,5);assert.equal(v.snapshot().locked,false)
-    assert.equal(v.setState('Aim'),false);target.update(.2);assert.equal(v.animation.updateCount(),count+1)
+    assert.equal(v.snapshot().role,'Fire');assert.deepEqual(v.animation.capture(),captured);assert.equal(v.snapshot().locked,true)
+    target.update(.2);assert.equal(v.animation.updateCount(),count+1)
+    v.setState('Hit');assert.equal(v.animation.snapshot().index,5);assert.equal(v.snapshot().locked,false)
     const hitTime=v.animation.capture().time;v.setState('Hit');assert.equal(v.animation.capture().time,hitTime)
-    target.update(1);assert.equal(v.snapshot().role,'Aim')
+    assert.equal(v.setState('Aim'),true,'preview cannot lock aim')
+    v.setState('Hit');target.update(1);assert.equal(v.snapshot().role,'Aim')
     target.actor.damage(200,new T.Vector3(),new T.Vector3(0,0,-1),'body')
     assert.equal(v.snapshot().role,'Death');assert.equal(v.animation.snapshot().index,8)
     v.setState('Fire');assert.equal(v.snapshot().role,'Death')

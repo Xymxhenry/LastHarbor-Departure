@@ -9,7 +9,7 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   visual.root.position.fromArray(config.position);visual.root.rotation.y=config.yaw;g.scene.add(visual.root);visual.update(0)
   const perception=createSniperPerception(g,visual,config)
   const history=[]
-  let target,core,enabled=false,recovery=0,resetting=false,reportedDeath=false,warningSeen=false,warning=null
+  let target,core,enabled=false,resetting=false,reportedDeath=false,warningSeen=false,warning=null
   const active=()=>g.game.state==='playing'&&g.player.alive&&g.player.enabled!==false&&!narrative.snapshot().active
   function record(type,data={}){history.push({type,time:g.game.run.time,...data});if(history.length>128)history.shift()}
   function releaseAim(){
@@ -19,14 +19,14 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   // Native targeting owns the mesh ray and HP. Its existing animation callback
   // selects a visual role; the visual layer owns the ONE mixer update.
   target=installCharacterTarget(g,visual.instance,{
-    animation:{playClip(index){visual.setState(index===visual.clipFor('Death')?'Death':'Hit')},stop(){}},
+    animation:{playClip(index){if(index===visual.clipFor('Death'))visual.setState('Death')},stop(){}},
     clipFor:role=>visual.clipFor(role),onStop:stop,
     onChange(){
       if(resetting||!target)return
       if(!target.actor.alive && !reportedDeath){
         reportedDeath=true;core.update(0,{active:false,alive:false});effects.cancel();warning=null
         record('defeated');onDefeated()
-      }else if(target.actor.hp>0)recovery=config.hitRecoverySeconds
+      }else if(target.actor.alive)record('hit',{hp:target.actor.hp})
     },
   })
   target.actor.id='ch3-tower-sniper';target.actor.type='sniper'
@@ -66,8 +66,6 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
     if(alive||!visual.animation.finished())visual.update(dt)
     effects.update(dt)
     if(!alive){core.update(0,{active:false,alive:false});return}
-    recovery=Math.max(0,recovery-dt)
-    if(recovery>0){core.update(0,{active:false,alive});return}
     if(!warningSeen){
       const point=perception.getVisibleTarget()
       if(point){
@@ -91,7 +89,7 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   function reset(saved,{keepWarning=false}={}){
     const retained=keepWarning&&warningSeen;resetting=true
     stop();core.reset();target.reset();target.actor.hp=config.actorHP;visual.reset();visual.root.position.fromArray(config.position);visual.root.rotation.y=config.yaw
-    recovery=0;reportedDeath=false;warningSeen=retained;history.length=0
+    reportedDeath=false;warningSeen=retained;history.length=0
     if(saved){
       target.restoreState({hp:saved.hp,alive:saved.alive});core.restore(saved.core);warningSeen=warningSeen||saved.warningSeen
       reportedDeath=!saved.alive
@@ -103,7 +101,7 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   g.events.on('game:state',onState);g.events.on('player:dead',stop)
   reset()
   return {update,reset,capture,target,visual,
-    snapshot:()=>({config:{...config},...capture(),enabled,recovery,warning:!!warning,
+    snapshot:()=>({config:{...config},...capture(),enabled,recovery:0,warning:!!warning,
       perception:perception.snapshot(),effects:effects.snapshot(),visual:visual.snapshot(),history:history.map(e=>({...e}))}),
     dispose(){stop();g.events.off('game:state',onState);g.events.off('player:dead',stop);target.dispose();effects.dispose();visual.dispose()},
   }

@@ -26,9 +26,13 @@ let prefix=source.slice(start,nodes.at(-1).end)
 for(const edit of edits.sort((a,b)=>b.start-a.start))prefix=prefix.slice(0,edit.start)+edit.value+prefix.slice(edit.end)
 assert.equal(prefix.split('G.owner=C,G.ownerId=C?.id').length,2)
 parse(prefix)
-const native=vm.runInNewContext(`(()=>{${prefix};return {T:lt,physics:d3,enemies:Em,combat:zv,rng:il}})()`,{console,performance,AbortController},{timeout:15000})
+// Native nav.randomPoint uses Math.random independently of the enemy RNG.
+// Isolate and seed only this fixture VM, leaving the engine and host intact.
+const fixtureMath=Object.create(Math)
+const native=vm.runInNewContext(`(()=>{${prefix};return {T:lt,physics:d3,enemies:Em,combat:zv,rng:il}})()`,{console,performance,AbortController,Math:fixtureMath},{timeout:15000})
 
 export async function robotFixture({hooks=true}={}){
+  fixtureMath.random=native.rng(4207)
   const T=native.T,handlers=new Map(),events=[],loops=new Set(),materials=new Map(),texture=new T.Texture()
   const get=name=>{if(!materials.has(name))materials.set(name,new T.MeshStandardMaterial({name,map:texture}));return materials.get(name)}
   const g={THREE:T,scene:new T.Scene(),rng:native.rng(4207),params:{},game:{state:'playing',run:{time:0}},time:{frame:0},

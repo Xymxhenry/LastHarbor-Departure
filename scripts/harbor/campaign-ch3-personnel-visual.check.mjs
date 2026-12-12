@@ -144,7 +144,7 @@ test('Aim/Fire 1 align real muzzle/forward and closed hands at three world yaws 
   }finally{v.dispose();r.dispose()}
 })
 
-test('low frequency large dt, repeated states, native target Hit/Death, capture and one animation advance',async()=>{
+test('low frequency large dt, repeated states, noninterrupting damage, terminal death, capture and one animation advance',async()=>{
   const r=await load(),v=createClearanceVisual(g,r),listeners=new Map()
   const events={on(n,f){if(!listeners.has(n))listeners.set(n,new Set());listeners.get(n).add(f)},off(n,f){listeners.get(n)?.delete(f)},emit(n,e){for(const f of listeners.get(n)||[])f(e)}}
   const native={THREE:T,events,enemies:{raycast:()=>null},physics:{raycast:()=>null},game:{state:'playing',run:{time:0}},player:{alive:true}}
@@ -155,8 +155,11 @@ test('low frequency large dt, repeated states, native target Hit/Death, capture 
     const saved=v.animation.capture();v.setState('Patrol');v.update(0);assert.deepEqual(v.animation.capture(),saved)
     v.setState('Aim');v.aimAt(new T.Vector3(0,1.6,-30));v.setState('Fire');v.update(3.25)
     assert.equal(v.snapshot().role,'Aim');assert.equal(v.animation.updateCount(),before+2)
-    target.actor.damage(20,new T.Vector3(),new T.Vector3(0,0,-1),'body');assert.equal(v.snapshot().role,'Hit')
-    assert.equal(v.setState('Patrol'),false);const count=v.animation.updateCount();target.update(.5)
+    const aiming=v.animation.capture()
+    target.actor.damage(20,new T.Vector3(),new T.Vector3(0,0,-1),'body');assert.equal(v.snapshot().role,'Aim')
+    assert.deepEqual(v.animation.capture(),aiming)
+    assert.equal(v.setState('Hit'),true);assert.equal(v.setState('Patrol'),true,'preview cannot lock patrol')
+    assert.equal(v.setState('Hit'),true);const count=v.animation.updateCount();target.update(.5)
     assert.equal(v.animation.updateCount(),count+1)
     const capture=JSON.parse(JSON.stringify(v.animation.capture()));v.animation.restore(capture);assert.deepEqual(v.animation.capture(),capture)
     target.update(3);assert.equal(v.snapshot().role,'Idle')

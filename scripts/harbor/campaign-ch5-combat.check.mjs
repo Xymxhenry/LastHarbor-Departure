@@ -71,3 +71,26 @@ test('M5 swept movement keeps real world collisions and cross-faction bodies, bo
     assert.ok(g.player.pos.x< -39,'Player may return toward CH4')
   }finally{f.dispose()}
 })
+
+test('CH5 hostile observations use the infected gait and obstruction model without leaking allied evidence',async()=>{
+  const f=await robotFixture(),{combat:c,v,g}=f
+  try{
+    const listener=f.person('listener','infected',v()),source=f.person('source','soldier',v(0,0,17))
+    const ally=f.person('ally','infected',v(0,0,1))
+    const hear=(kind,options={})=>{
+      c.reset();c.noise(source,source.pos.clone().add(v(0,1,0)),kind,options)
+      return c.observationFor(listener)?.kind
+    }
+    assert.equal(hear('step',{crouching:true}),undefined)
+    assert.equal(hear('step'),'step')
+    c.reset();g.player.pos.set(0,0,15)
+    g.events.emit('player:land',{pos:g.player.pos,speed:3});assert.equal(c.observationFor(listener),null)
+    g.events.emit('player:land',{pos:g.player.pos,speed:6})
+    assert.equal(c.observationFor(listener)?.kind,'land');assert.equal(c.observationFor(source),null)
+    source.pos.z=26;assert.equal(hear('step'),undefined);assert.equal(hear('step',{sprint:true}),'step')
+    g.physics.addBox(v(-1,0,6),v(1,3,6.5));g.physics.build()
+    assert.equal(hear('step',{sprint:true}),undefined)
+    assert.equal(hear('gun'),'gun')
+    c.reset();c.noise(ally,ally.pos.clone());assert.equal(c.observationFor(listener),null)
+  }finally{f.dispose()}
+})

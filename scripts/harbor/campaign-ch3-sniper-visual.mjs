@@ -192,7 +192,6 @@ export function createSniperVisual(g, resources) {
       if(next==='Aim'){locked=false;lockedDirection=frozenGrip=null}
       return false
     }
-    if(role==='Hit'&&!raw.finished()&&!['Hit','Death'].includes(next))return false
     restoreBones();role=next
     if(next==='Hit'||next==='Death'){locked=false;lockedDirection=frozenGrip=target=null}
     raw.playClip(clipFor(next),{loop:next==='Aim',fade:.1,restart:false});applyPose();return true
