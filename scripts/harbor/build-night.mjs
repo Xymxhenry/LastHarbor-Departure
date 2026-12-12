@@ -1,7 +1,9 @@
-import { CH2_BOOTH_ADAPTER } from './campaign-ch2-booth-adapter.mjs'
+import { localizationAdapters } from './i18n-adapters.mjs'
 import fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { parse } from '@babel/parser'
+import { graphicsAdapters } from './graphics-adapters.mjs'
+import { CH2_BOOTH_ADAPTER } from './campaign-ch2-booth-adapter.mjs'
 import { CH5_NATIVE_ADAPTERS } from './campaign-ch5-native-adapters.mjs'
 import { CAMPAIGN_PLAYER_BRIDGE } from './campaign-player-state.mjs'
 
@@ -12,6 +14,8 @@ const hash = createHash('sha256').update(bytes).digest('hex')
 if (hash !== '9e55b5200b088adaf8e1152da04efc0d3b25e236e6baf2dee96f81e23e084966') throw Error('Source version changed')
 const html = bytes.toString(), start = html.indexOf('<script>') + 8, end = html.lastIndexOf('</script>')
 const code = html.slice(start, end), ast = parse(code), edits = []
+const graphics = graphicsAdapters(code, edits)
+const localePatches = localizationAdapters(code, edits)
 const configs = {
   Mn: '{dir:new W(.916,.225,.331).normalize(),color:new Ve(.56,.69,1),intensity:.45}',
   en: '{zenith:new Ve(.012,.02,.038),horizon:new Ve(.05,.07,.095),horizonAway:new Ve(.022,.033,.05),fog:new Ve(.045,.06,.08)}',
@@ -71,6 +75,8 @@ function campaignTextEdit(node, name, replacements) {
 function visit(node, scope = '') {
   if (!node || typeof node !== 'object') return
   if (node.type === 'FunctionDeclaration') scope = node.id?.name || scope
+  graphics.visit(node, scope)
+  localePatches.visit(node, scope)
   if (node.type === 'VariableDeclarator' && node.id?.name === 'pE') {
     // Native lights_fragment_begin calls PBR even when the spot contributes
     // zero radiance. Keep all light slots and their original attenuation/shadows;
@@ -85,6 +91,15 @@ function visit(node, scope = '') {
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'x_') {
     const result = node.body.body.at(-1)
     if (result.type !== 'ReturnStatement' || code.slice(result.start,result.end) !== 'return C') throw Error('Player checkpoint boundary changed')
+    // Camera presentation only. Keep physical eye, aim, recoil and movement
+    // unchanged, even when view bob and shake are disabled.
+    const camera = node.body.body.find(n=>n.type==='FunctionDeclaration' && n.id.name==='K')
+    if (!camera) throw Error('Camera motion adapter missing')
+    const before='e.position.copy(C.eye),e.rotation.set(me+V+re+g.x*.12,ee+Y,v+L+ne+p*.35,"YXZ")'
+    const after='e.position.copy(C.eye),i.harborBob===false&&(e.position.x-=p*ue,e.position.y-=d,e.position.z+=p*$),e.rotation.set(me+re+(i.harborShake===false?0:V+g.x*.12),ee+(i.harborShake===false?0:Y),ne+(i.harborBob===false?0:v+p*.35)+(i.harborShake===false?0:L),"YXZ")'
+    const src=code.slice(camera.start,camera.end)
+    if(src.split(before).length!==2) throw Error('Camera motion boundary changed')
+    edits.push({name:'x_.campaignCamera',start:camera.start,end:camera.end,value:src.replace(before,()=>after)})
     edits.push({name:'x_.campaignMotion',start:result.start,end:result.start,value:CAMPAIGN_PLAYER_BRIDGE})
   }
   if (node.type === 'FunctionDeclaration') {
@@ -129,7 +144,7 @@ function visit(node, scope = '') {
   if (node.type === 'VariableDeclarator' && node.id?.name === 'Ya') campaignEdit(node.init, 'navOrigin', '-40', `(${campaignM1}?-164:${campaign}?-240:-40)`)
   if (node.type === 'VariableDeclarator' && node.id?.name === 'ol') campaignEdit(node.init, 'navOriginZ', '-32', `(${campaignM1}?-344:-32)`)
   if (node.type === 'VariableDeclarator' && node.id?.name === 'Li') campaignEdit(node.init, 'wetMaskDomain', '{x0:-44,z0:-40,size:80}', `(${campaignM1}?{x0:-164,z0:-360,size:200,height:400}:${campaign}?{x0:-244,z0:-40,size:280,height:80}:{x0:-44,z0:-40,size:80})`)
-  if (scope === 'O1' && node.type === 'VariableDeclarator' && node.id?.name === 'n') campaignEdit(node.init, 'wetMaskResolution', 'e?1024:512', `(${campaignM1}?(e?2560:1280):${campaign}?(e?3584:1792):(e?1024:512))`)
+  if (scope === 'O1' && node.type === 'VariableDeclarator' && node.id?.name === 'n') campaignEdit(node.init, 'wetMaskResolution', 'e?1024:512', `(${campaignM1}?(i.quality.maskWidth?Math.min(i.quality.maskWidth,Math.floor((i.renderer.capabilities.maxTextureSize||8192)/2)):(e?2560:1280)):${campaign}?(e?3584:1792):(e?1024:512))`)
   // Keep the native procedural field, bicubic filter and metres/texel. The
   // rectangle changes storage/UV axes only; legacy remains an 80m square.
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'Rb') campaignTextEdit(node, 'wetMaskRows', [
@@ -250,7 +265,7 @@ function visit(node, scope = '') {
     const deploy = node.body.body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'U')
     if (!deploy) throw Error('Deployment boundary changed')
     edits.push({ name:'mM.ready', start:deploy.body.start+1, end:deploy.body.start+1,
-      value:'if(new URLSearchParams(location.search).get("play")==="1"&&!window.__lastHarborNarrative){window.__lastHarborPendingStart=()=>U({skipIntro:P,quick:V,keepRetries:Y});return;}if(window.__lastHarborCampaign?.prepareReset?.(Y))P=true;' })
+      value:'if(document.documentElement?.classList?.contains("harbor-loading"))return;if(new URLSearchParams(location.search).get("play")==="1"&&!window.__lastHarborCampaign){window.__lastHarborPendingStart=()=>U({skipIntro:P,quick:V,keepRetries:Y});return;}if(window.__lastHarborCampaign?.prepareReset?.(Y))P=true;' })
   }
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'dm') {
     const result = node.body.body.at(-1)
@@ -298,9 +313,11 @@ function visit(node, scope = '') {
   }
 }
 visit(ast)
+graphics.validate()
+localePatches.validate()
 if (campaignEdits.size !== 37) throw Error(`Missing campaign adapters: ${campaignEdits.size}`)
-if (new Set(edits.filter(e => !e.name.startsWith('story.')).map(e => e.name)).size !== 58 || edits.filter(e => e.name === 'identity.menu').length !== 2) throw Error('Ambiguous adaptation boundaries')
-for (const name of new Set(edits.filter(e => !e.name.startsWith('story.')).map(e => e.name))) {
+if (new Set(edits.filter(e => !e.name.startsWith('story.') && !e.name.startsWith('graphics.') && !e.name.startsWith('i18n.')).map(e => e.name)).size !== 59 || edits.filter(e => e.name === 'identity.menu').length !== 2) throw Error('Ambiguous adaptation boundaries')
+for (const name of new Set(edits.filter(e => !e.name.startsWith('story.') && !e.name.startsWith('graphics.') && !e.name.startsWith('i18n.')).map(e => e.name))) {
   if (edits.filter(e => e.name === name).length !== (name === 'identity.menu' ? 2 : 1)) throw Error(`Duplicate adapter: ${name}`)
 }
 for (const label of Object.keys(menuCopy)) if (menuCounts.get(label) !== 1) throw Error(`Menu identity boundary changed: ${label}`)
