@@ -1,0 +1,410 @@
+{
+  "baseline": "1223af90e56184be6d699243e467e33aa05d5d2e",
+  "runtime": "0f56f85852c7c69723841b4370859ccd230343f7",
+  "platform": "Linux x86_64",
+  "modelQuery": {
+    "before": {
+      "node": "v24.24.0",
+      "actors": 12,
+      "queries": 20,
+      "exactMeshesPerQuery": 12,
+      "meanCpuMs": 51.733050000000006,
+      "p50WallMs": 114.12669899999946,
+      "p95WallMs": 159.5069450000001
+    },
+    "after": {
+      "node": "v24.24.0",
+      "actors": 12,
+      "queries": 20,
+      "exactMeshesPerQuery": 1,
+      "meanCpuMs": 18.22505,
+      "p50WallMs": 37.902559999999994,
+      "p95WallMs": 61.70268499999975
+    }
+  },
+  "before": [
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.1322,
+        "wallP50": 0.02145199999995384,
+        "wallP95": 0.3144510000001901,
+        "wallP99": 2.0130290000006426,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 14.18545,
+        "wallP50": 10.513505999999325,
+        "wallP95": 20.30479000000014,
+        "wallP99": 189.064351,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 3.8200833333333337,
+        "wallP50": 5.425956999999471,
+        "wallP95": 7.8979140000010375,
+        "wallP99": 11.24437399999988
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 4.488383333333333,
+        "wallP50": 8.661941000000297,
+        "wallP95": 25.12485100000049,
+        "wallP99": 54.18416200000138,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.06665,
+        "wallP50": 0.04247399999985646,
+        "wallP95": 0.2924480000001495,
+        "wallP99": 0.594241000000693,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 18.034666666666666,
+        "wallP50": 10.949470999999903,
+        "wallP95": 50.53106100000059,
+        "wallP99": 182.17012999999952,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 3.8564333333333334,
+        "wallP50": 5.484394999999495,
+        "wallP95": 9.889329999999973,
+        "wallP99": 11.58774799999992
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 4.143766666666667,
+        "wallP50": 3.5393980000008014,
+        "wallP95": 7.524334000001545,
+        "wallP99": 17.639392999999473,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.09519999999999999,
+        "wallP50": 0.037497000000257685,
+        "wallP95": 0.3952030000000377,
+        "wallP99": 0.4484130000000732,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 21.27378333333333,
+        "wallP50": 16.143450999999914,
+        "wallP95": 65.84061800000018,
+        "wallP99": 205.12952399999995,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 4.5326,
+        "wallP50": 5.42270500000086,
+        "wallP95": 11.459510999999111,
+        "wallP99": 15.311240000000907
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 5.58855,
+        "wallP50": 5.106884999999238,
+        "wallP95": 8.4589390000001,
+        "wallP99": 19.97985399999925,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      }
+    }
+  ],
+  "after": [
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.07108333333333333,
+        "wallP50": 0.04345599999942351,
+        "wallP95": 0.205337999999756,
+        "wallP99": 0.5235450000000128,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 2.7623166666666665,
+        "wallP50": 0.33889799999997194,
+        "wallP95": 0.8018030000002909,
+        "wallP99": 174.98085700000047,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 0.8675333333333334,
+        "wallP50": 0.6893240000008518,
+        "wallP95": 4.445738000000347,
+        "wallP99": 11.397354000000632
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 3.30705,
+        "wallP50": 3.3760130000009667,
+        "wallP95": 8.961178999999902,
+        "wallP99": 20.81846399999995,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      },
+      "mapRebuild": {
+        "calls": 10,
+        "meanThreadMs": 4.7992,
+        "wallP50": 5.413598999999522,
+        "wallP95": 5.868672000000515,
+        "wallP99": 5.868672000000515
+      },
+      "mapCached": {
+        "calls": 1000,
+        "meanThreadMs": 0.004,
+        "wallP50": 0.0025840000016614795,
+        "wallP95": 0.0036460000010265503,
+        "wallP99": 0.019219000001612585,
+        "points": 46
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.06665,
+        "wallP50": 0.030595999999604828,
+        "wallP95": 0.08250399999997171,
+        "wallP99": 0.16481699999985722,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 2.52695,
+        "wallP50": 0.3528599999999642,
+        "wallP95": 0.8765540000003966,
+        "wallP99": 134.6335280000003,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 1.3733666666666666,
+        "wallP50": 1.0596590000004653,
+        "wallP95": 3.502752000000328,
+        "wallP99": 6.876910999999382
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 6.568383333333333,
+        "wallP50": 5.99701400000049,
+        "wallP95": 16.656961999999112,
+        "wallP99": 31.265074000000823,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      },
+      "mapRebuild": {
+        "calls": 10,
+        "meanThreadMs": 5.7934,
+        "wallP50": 5.692307000001165,
+        "wallP95": 7.235531000002084,
+        "wallP99": 7.235531000002084
+      },
+      "mapCached": {
+        "calls": 1000,
+        "meanThreadMs": 0.007619,
+        "wallP50": 0.0047370000029332004,
+        "wallP95": 0.006379999998898711,
+        "wallP99": 0.02940400000079535,
+        "points": 46
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "ticks": 60,
+      "dt": 0.02,
+      "seed": 4207,
+      "clearance": {
+        "calls": 60,
+        "meanThreadMs": 0.0673,
+        "wallP50": 0.038848000000143657,
+        "wallP95": 0.12442700000065088,
+        "wallP99": 0.27050599999984115,
+        "hits": 0
+      },
+      "clearanceAlert": {
+        "calls": 60,
+        "meanThreadMs": 3.132566666666667,
+        "wallP50": 0.5506059999997888,
+        "wallP95": 1.01094699999976,
+        "wallP99": 151.85602999999992,
+        "heard": 6,
+        "shots": 3,
+        "paths": 13
+      },
+      "blockade": {
+        "calls": 60,
+        "meanThreadMs": 1.5074833333333333,
+        "wallP50": 1.2166249999991123,
+        "wallP95": 3.955042000001413,
+        "wallP99": 10.935992000000624
+      },
+      "battle": {
+        "calls": 60,
+        "meanThreadMs": 4.928666666666667,
+        "wallP50": 4.12940399999934,
+        "wallP95": 8.238887000001341,
+        "wallP99": 16.811303999998927,
+        "population": {
+          "infected": {
+            "alive": 7,
+            "reserved": 0
+          },
+          "soldier": {
+            "alive": 5,
+            "reserved": 0
+          },
+          "hound": {
+            "alive": 3,
+            "reserved": 0
+          },
+          "gull": {
+            "alive": 3,
+            "reserved": 0
+          }
+        }
+      },
+      "mapRebuild": {
+        "calls": 10,
+        "meanThreadMs": 3.1906,
+        "wallP50": 2.8785270000007586,
+        "wallP95": 5.748982000000979,
+        "wallP99": 5.748982000000979
+      },
+      "mapCached": {
+        "calls": 1000,
+        "meanThreadMs": 0.004001,
+        "wallP50": 0.0026340000003983732,
+        "wallP95": 0.0036849999996775296,
+        "wallP99": 0.014682000000902917,
+        "points": 46
+      }
+    }
+  ]
+}
