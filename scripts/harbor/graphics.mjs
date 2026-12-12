@@ -151,6 +151,46 @@ export function guardColdCapture(g,software) {
   }
 }
 
+// Keep native mouse handling intact. The existing unlocked path uses mouse
+// deltas, edge turning, keyboard and normal canvas clicks. Never simulate a
+// denied permission or override the browser's Pointer Lock API.
+export function mouseLook(g, software, getSettings) {
+  const input=g.input
+  if (!input?.requestLock) return
+  const request=input.requestLock, description=input.describeMode
+  let free=false, preference
+  function requestLock(...args) {
+    if (free && !input.touch) return
+    return request.apply(input,args)
+  }
+  function describeMode(...args) {
+    if (!free || input.touch || input.mode!=='drag') return description?.apply(input,args)
+    return getSettings().language==='en'
+      ? 'Move the mouse to look. Hold at the edge to keep turning.'
+      : '移动鼠标转动视角，停在画面边缘可持续转向。'
+  }
+  input.requestLock=requestLock
+  input.describeMode=describeMode
+  return {
+    apply() {
+      const next=getSettings().mouseLook || 'auto'
+      if (preference===next) return
+      const wasFree=free
+      preference=next
+      free=next==='free'||(next==='auto' && software)
+      if (input.touch || (!free && !wasFree)) return
+      if (free && input.locked) input.exitLock()
+      // Changes are made in the title or pause menu. Resume owns the next
+      // real user gesture. Do not steal focus when a setting changes.
+      input.mode=free||!g.renderer?.domElement?.requestPointerLock?'drag':'lock'
+    },
+    dispose() {
+      if (input.requestLock===requestLock) input.requestLock=request
+      if (input.describeMode===describeMode) input.describeMode=description
+    },
+  }
+}
+
 export function installGraphics(g, { getSettings, setSettings }) {
   const actors = characterView(g,window.__lastHarborCampaign?.chapter3)
   const ui = panel(), frames = frameHistory(), cull = terminalCull(g.level)
@@ -179,6 +219,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
   let override = Object.hasOwn(PRESETS,params.q) ? params.q : null
   const software = /SwiftShader|llvmpipe|Software Rasterizer|Microsoft Basic Render/i.test(renderer || '')
   const capture = guardColdCapture(g,software)
+  const look = mouseLook(g,software,getSettings)
   const resize = () => { lastDraw = -Infinity }
   const suspend = () => { lastStart = null; controller?.suspend(); resize() }
   function loading({ stage, completed, total, error, repair, warmup } = {}) {
@@ -223,6 +264,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
   function apply() {
     if (disposed) return
     const settings = getSettings()
+    look?.apply()
     if (settings.quality !== startQuality) override = null
     const mode = override || (Object.hasOwn(PRESETS,settings.quality) ? settings.quality : 'auto')
     const fps = settings.fps === 30 ? 30 : 60
@@ -252,7 +294,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
   function snapshot() {
     const campaign = window.__lastHarborCampaign, world = campaign?.viewStats?.() ?? {}
     const canvas = g.renderer.domElement
-    return { version:1, renderer, software, state:g.game.state, world,
+    return { version:1, renderer, software, inputMode:g.input?.mode, mouseLook:getSettings().mouseLook, state:g.game.state, world,
       encounter:encounterStats(g,campaign,world.chapter), frames:frames.snapshot(),
       lastTick:structuredClone(lastTick), collision:spatial.snapshot(), gpuTimer:timer?.supported ?? null, graphicsMode:preference,
       adaptive:!!controller, targetFps:getSettings().fps === 30 ? 30 : 60,
@@ -336,6 +378,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
       g.events.off('game:state',suspend)
       g.events.off('campaign:save',chapter)
       timer?.clear()
+      look?.dispose()
       capture?.dispose()
       probes?.dispose()
       if (g.physics.spatial === spatial) delete g.physics.spatial

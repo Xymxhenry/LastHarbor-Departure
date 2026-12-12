@@ -23,3 +23,14 @@ test('blocked storage supports live changes and warns without a reload',()=>{
   assert.equal(prefs.getSettings().language,'zh-CN')
   assert.deepEqual(calls,[[['language','renderScale'],false]])
 })
+
+test('mouse look preferences survive reload, rejecting invalid legacy choices',()=>{
+  assert.equal(normalizeSettings({mouseLook:'always'}).mouseLook,'auto')
+  let data=null
+  const storage=()=>({getItem:()=>data,setItem:(_,value)=>{data=value}})
+  const prefs=playerPreferences('en',false,storage)
+  for(const mouseLook of ['capture','free','auto']){
+    prefs.setSettings({mouseLook})
+    assert.equal(playerPreferences('en',false,storage).getSettings().mouseLook,mouseLook)
+  }
+})

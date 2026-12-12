@@ -51,9 +51,15 @@ try {
       // time separate from the distribution of animation callback intervals.
       let start
       const frames=[]
-      let last
+      let last,callbacks=0,previous=renderer.info.render.frame
+      const entered=performance.now()
       for(let i=0;i<=count+warmup;i++){
-        await new Promise(requestAnimationFrame)
+        do {
+          await new Promise(requestAnimationFrame)
+          callbacks++
+          if(performance.now()-entered>360000)throw Error('Timed out waiting for scene draws')
+        } while(previous===renderer.info.render.frame)
+        previous=renderer.info.render.frame
         if(i===warmup){
           gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
           start=performance.now()
@@ -67,7 +73,7 @@ try {
       if(gl.isContextLost())throw Error('WebGL context lost during measurement')
       const sorted=[...frames].sort((a,b)=>a-b),avg=a=>a.reduce((s,t)=>s+t,0)/a.length
       const p=q=>sorted[Math.ceil(q*sorted.length)-1]
-      return {frames,drainedMs,drainedFPS:1000*count/drainedMs,input:g.input.mode,locked:!!document.pointerLockElement,avgFPS:1000/avg(frames),p50:p(.5),p95:p(.95),p99:p(.99),low1:1000/avg(sorted.slice(-Math.ceil(frames.length*.01))),
+      return {frames,callbacks,drainedMs,drainedFPS:1000*count/drainedMs,input:g.input.mode,locked:!!document.pointerLockElement,avgFPS:1000/avg(frames),p50:p(.5),p95:p(.95),p99:p(.99),low1:1000/avg(sorted.slice(-Math.ceil(frames.length*.01))),
         render:{...renderer.info.render},memory:{...renderer.info.memory},buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],
         position:g.player.pos.toArray(),state:g.game.state}
     }

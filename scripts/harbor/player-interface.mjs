@@ -91,6 +91,7 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
   setting(extra,'hudScale','界面比例','HUD size',scales(80,130,10))
   setting(extra,'subtitleSize','字幕大小','Subtitle size',[15,17,19,21,24,28].map(n=>[n,n+' px',n+' px']))
   setting(extra,'contrast','高对比度字幕','High contrast text')
+  setting(extra,'mouseLook','鼠标视角','Mouse look',[['auto','自动','Auto'],['capture','捕获鼠标','Capture'],['free','自由光标','Free cursor']])
   setting(extra,'bob','行走晃动','Head bob')
   setting(extra,'shake','镜头震动','Camera shake')
   setting(extra,'reducedFlashes','减少故障闪烁','Reduce flashing')
@@ -222,7 +223,7 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
     root.style.setProperty('--harbor-subtitles',s.subtitleSize+'px')
     root.classList.toggle('harbor-high-contrast',s.contrast)
     if(keys.includes('language'))i18n.setLanguage(s.language)
-    if(keys.some(k=>['quality','fps','renderScale','reflections','shadows','rainScaling','diagnostics'].includes(k)))graphics.apply()
+    if(keys.some(k=>['quality','fps','renderScale','reflections','shadows','rainScaling','diagnostics','mouseLook'].includes(k)))graphics.apply()
     for(const update of bindings)update()
     if(hint)tip.textContent=tr(...hints[hint])
     storageNote.hidden=persistent

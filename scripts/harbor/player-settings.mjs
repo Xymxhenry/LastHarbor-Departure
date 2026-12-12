@@ -1,10 +1,10 @@
 export const SETTINGS_KEY='lastharbor.settings.v1'
-const choices={language:['zh-CN','en'],quality:['auto','low','medium','high'],fps:[60,30],
+const choices={mouseLook:['auto','capture','free'],language:['zh-CN','en'],quality:['auto','low','medium','high'],fps:[60,30],
   navigation:['standard','assisted','immersive']}
 const ranges={renderScale:[.6,1.25],rainScaling:[.25,1],hudScale:[.8,1.3],subtitleSize:[15,28],zoom:[.5,2]}
 export function normalizeSettings(value,language='zh-CN',reduced=false) {
   const settings={
-    language:/^zh\b/i.test(language)?'zh-CN':'en',quality:'auto',fps:60,renderScale:1,reflections:true,shadows:true,rainScaling:1,
+    language:/^zh\b/i.test(language)?'zh-CN':'en',quality:'auto',mouseLook:'auto',fps:60,renderScale:1,reflections:true,shadows:true,rainScaling:1,
     diagnostics:false,navigation:'standard',minimap:true,zoom:1,tips:true,hudScale:1,subtitleSize:19,
     contrast:false,shake:!reduced,bob:!reduced,reducedFlashes:reduced
   }

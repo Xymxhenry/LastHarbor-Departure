@@ -66,6 +66,15 @@ try {
     assert.ok(loaded.includes(manifest.base+'local/'+name),`Chapter 5 module not imported: ${name}`)
   }
   assert.ok(report.resources.every(r=>new URL(r.url).origin===address.origin && new URL(r.url).pathname.startsWith(manifest.base)))
+  // Verify the automatic choice, then deliberately exercise real pointer
+  // capture even on compatibility renderers where it is now opt-in.
+  report.autoInput=await page.evaluate(()=>({
+    mode:window.__G.input.mode,software:window.__lastHarborGraphics.snapshot().software
+  }))
+  assert.equal(report.autoInput.mode,report.autoInput.software?'drag':'lock')
+  await page.locator('[data-s="title"] [data-act="settings"]').click()
+  await page.locator('#harbor-mouseLook').selectOption('capture')
+  await page.locator('[data-act="close-panel"]').click()
   await page.getByRole('button',{name:'开始行动',exact:true}).click()
   await page.waitForFunction(()=>window.__lastHarborNarrative.snapshot().active)
   report.opening=await page.evaluate(()=>window.__lastHarborNarrative.snapshot())
@@ -105,6 +114,7 @@ try {
   await page.locator('[data-s="paused"] [data-act="settings"]').click()
   await page.locator('#harbor-language').selectOption('en')
   await page.locator('#harbor-fps').selectOption('30')
+  await page.locator('#harbor-mouseLook').selectOption('free')
   await page.waitForFunction(()=>document.documentElement.lang==='en')
   assert.equal(await page.evaluate(()=>window.__G.game.state),'paused')
   await page.screenshot({path:new URL('settings-en.png',out).pathname})
@@ -115,9 +125,12 @@ try {
   await page.locator('[data-act="close-panel"]').click()
   await page.getByRole('button',{name:'继续游戏',exact:true}).click()
   await page.waitForFunction(()=>window.__G.game.state==='playing')
+  assert.equal(await page.evaluate(()=>window.__G.input.mode),'drag')
+  assert.equal(await page.evaluate(()=>!!document.pointerLockElement),false)
   console.log('Checked controls, map, live language and persistent settings')
   report.reloaded=await title(page.url(),true)
   assert.equal(await page.evaluate(()=>window.__lastHarbor.settings.fps),30)
+  assert.equal(await page.evaluate(()=>window.__lastHarbor.settings.mouseLook),'free')
   await page.locator('#harbor-continue').waitFor({state:'visible'})
   page.once('dialog',dialog=>dialog.dismiss())
   await page.locator('[data-act="deploy"]').click()

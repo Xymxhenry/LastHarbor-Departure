@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import { installCrossings } from './chapters-fixture.mjs'
 
 const width=Number(process.env.WIDTH||854),height=Number(process.env.HEIGHT||480)
+const frames=Number(process.env.FRAMES||12)
+assert.ok(Number.isSafeInteger(frames)&&frames>=12)
 const software=process.env.SOFTWARE_GL==='1'
 const out='artifacts/yard-'+width+'x'+height
 await mkdir(out,{recursive:true})
@@ -22,6 +24,15 @@ try {
   await installCrossings(page)
   await page.goto(new URL('?q=low&dynres=0&seed=4207',process.env.LASTHARBOR_URL||'http://127.0.0.1:4181/').href)
   await page.waitForFunction(()=>window.__lastHarborMap && !document.documentElement.classList.contains('harbor-loading'))
+  const preference=process.env.MOUSE_LOOK||'auto'
+  assert.ok(['auto','capture','free'].includes(preference))
+  if(preference!=='auto'){
+    await page.locator('[data-s="title"] [data-act="settings"]').click()
+    await page.locator('#harbor-mouseLook').selectOption(preference)
+    await page.locator('[data-act="close-panel"]').click()
+  }
+  report.mouseLook=preference
+  const capture=preference==='capture'||(preference==='auto'&&!software)
   console.log('Ready')
   await page.evaluate(async()=>{
     await window.prepareCrossing(2)
@@ -45,18 +56,31 @@ try {
   assert.deepEqual(report.entry.active,['ch2.s1'])
   assert.ok(report.entry.render.tris>0)
   await page.screenshot({path:out+'/exterior.png'})
-  if(!report.entry.pointer)await page.locator('canvas').first().click({position:{x:width/2,y:height/2},force:true})
-  await page.waitForFunction(()=>!!document.pointerLockElement)
-  report.play=await page.evaluate(async()=>{
-    const g=window.__G,t=g.game.run.time,first=g.renderer.info.render.frame
-    for(let i=0;i<12;i++)await new Promise(requestAnimationFrame)
-    return {elapsed:g.game.run.time-t,state:g.game.state,frames:12,draws:g.renderer.info.render.frame-first,
+  if(capture&&!report.entry.pointer)await page.locator('canvas').first().click({position:{x:width/2,y:height/2},force:true})
+  if(capture)await page.waitForFunction(()=>!!document.pointerLockElement)
+  report.play=await page.evaluate(async frames=>{
+    const g=window.__G,t=g.game.run.time,first=g.renderer.info.render.frame,start=performance.now()
+    let last=first,callbacks=0,count=0
+    // A software renderer can service input while a previous draw is pending.
+    // Count only callbacks with an actual render, not subpasses or idle polls.
+    while(count<frames) {
+      await new Promise(requestAnimationFrame)
+      callbacks++
+      if(performance.now()-start>240000)throw Error('Timed out waiting for scene draws')
+      const current=g.renderer.info.render.frame
+      if(current!==last){count++;last=current}
+    }
+    const gl=g.renderer.getContext()
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
+    const {render}=window.__lastHarborGraphics.snapshot()
+    return {elapsed:g.game.run.time-t,state:g.game.state,frames:count,callbacks,draws:last-first,drainedMs:performance.now()-start,
       pointer:!!document.pointerLockElement,mode:g.input.mode,position:g.player.pos.toArray(),
-      render:window.__lastHarborGraphics.snapshot().render,webglLost:g.renderer.getContext().isContextLost()}
-  })
+      render,webglLost:gl.isContextLost()}
+  },frames)
+  assert.equal(report.play.frames,frames)
   console.log('Playing',JSON.stringify(report.play))
-  assert.equal(report.play.pointer,true)
-  assert.equal(report.play.mode,'lock')
+  assert.equal(report.play.pointer,capture)
+  assert.equal(report.play.mode,capture?'lock':'drag')
   assert.equal(report.play.state,'playing')
   assert.equal(report.play.webglLost,false)
   assert.ok(report.play.draws>=12 && report.play.elapsed>0)

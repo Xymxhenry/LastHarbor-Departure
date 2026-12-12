@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PRESETS, bootQuality, liveQuality, adaptiveQuality } from './graphics-presets.mjs'
 import { frameHistory, gpuTimer, runtimeProbes, encounterStats } from './performance-metrics.mjs'
-import { installGraphics, drawWorld, terminalCull, guardColdCapture } from './graphics.mjs'
+import { installGraphics, drawWorld, terminalCull, guardColdCapture, mouseLook } from './graphics.mjs'
 import { selectLightSites } from './campaign-m1.mjs'
 
 test('boot quality survives denied storage, preserves explicit benchmarks and uses the live preset definitions', () => {
@@ -205,4 +205,52 @@ test('software capture waits for the first submitted scene and preserves later g
   assert.equal(calls.length,3)
   guard.dispose()
   assert.equal(input.requestLock,original)
+})
+
+test('automatic mouse look uses the native free cursor only on software GL and respects opt-in capture',()=>{
+  const settings={language:'en',mouseLook:'auto'}
+  let requested=0
+  const requestLock=function(){requested++;assert.equal(this,input)}
+  const describeMode=()=> 'native'
+  const input={mode:'lock',requestLock,describeMode}
+  const g={input,renderer:{domElement:{requestPointerLock(){}}}}
+  const hw=mouseLook(g,false,()=>settings)
+  hw.apply()
+  assert.equal(input.mode,'lock')
+  input.requestLock()
+  assert.equal(requested,1)
+  hw.dispose()
+  const sw=mouseLook(g,true,()=>settings)
+  sw.apply()
+  assert.equal(input.mode,'drag')
+  input.requestLock()
+  assert.equal(requested,1)
+  assert.match(input.describeMode(),/mouse/)
+  settings.language='zh-CN'
+  assert.match(input.describeMode(),/鼠标/)
+  settings.mouseLook='capture';sw.apply()
+  assert.equal(input.mode,'lock')
+  assert.equal(requested,1,'a preference change is not a capture gesture')
+  input.requestLock()
+  assert.equal(requested,2)
+  assert.equal(input.describeMode(),'native')
+  settings.mouseLook='free';sw.apply()
+  input.requestLock()
+  assert.equal(requested,2)
+  sw.dispose()
+  assert.equal(input.requestLock,requestLock)
+  assert.equal(input.describeMode,describeMode)
+})
+
+test('touch and browsers without pointer lock keep native input handling',()=>{
+  const input={mode:'touch',touch:true,requestLock(){},describeMode:()=> 'touch input'}
+  const settings={mouseLook:'auto'}
+  const sw=mouseLook({input},true,()=>settings)
+  sw.apply()
+  assert.equal(input.mode,'touch')
+  assert.equal(input.describeMode(),'touch input')
+  input.touch=false;input.mode='drag'
+  settings.mouseLook='capture';sw.apply()
+  assert.equal(input.mode,'drag')
+  sw.dispose()
 })
