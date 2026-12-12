@@ -30,20 +30,45 @@ page.on('pageerror',error=>report.errors.push(error.stack))
 page.on('console',message=>{if(message.type()==='error') report.errors.push(message.text())})
 page.on('response',response=>{if(response.status()>=400) report.errors.push(`${response.status()} ${response.url()}`)})
 page.on('requestfailed',request=>{if(request.failure()?.errorText!=='net::ERR_ABORTED') report.errors.push(`${request.failure()?.errorText} ${request.url()}`)})
-async function title(url,reload=false) {
+async function title(url,reload=false,language='zh-CN') {
   if(reload) await page.reload()
   else await page.goto(url)
   await page.waitForFunction(()=>typeof window.__lastHarborCampaign?.snapshot==='function',null,{timeout:software?300000:90000})
-  await page.getByRole('button',{name:'开始行动',exact:true}).waitFor({state:'visible'})
+  await page.getByRole('button',{name:language==='en'?/^new game$/i:/^开始行动$/}).waitFor({state:'visible'})
   const snapshot=await page.evaluate(()=>window.__lastHarborCampaign.snapshot())
   assert.equal(snapshot.entry,'campaign-m5-c');assert.equal(snapshot.chapter.currentChapter,'CH1');assert.equal(snapshot.chapter5Trial,false)
-  assert.equal(new URL(page.url()).searchParams.get('play'),'1')
+  const visibleURL=new URL(page.url())
+  assert.equal(visibleURL.pathname,manifest.base)
+  assert.equal(visibleURL.searchParams.has('play')||visibleURL.searchParams.has('entry'),false)
+  assert.equal(await page.locator('#harbor-locale button:visible').count(),2)
+  assert.deepEqual(await page.locator('[data-s=title] .m-actions button:visible').evaluateAll(items=>
+    items.map(button=>button.dataset.act||button.id).filter(key=>key!=='harbor-continue')),['deploy','settings'])
   return snapshot
 }
 try {
   const url=new URL(address);url.search='?q=low&dynres=0&seed=4207'
-  report.entry=await title(url.href)
-  console.log('Loaded title and complete campaign')
+  // Hold the module graph so the real loading cover must handle the choice.
+  const locale=page.locator('#harbor-locale')
+  const startModule='**/local/night.mjs'
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  await page.route(startModule,async route=>{await gate;await route.continue()},{times:1})
+  const entry=title(url.href,false,'en')
+  try {
+    await locale.getByText('English',{exact:true}).click()
+    assert.equal(await page.evaluate(()=>document.documentElement.lang),'en')
+    assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('harbor-early')))
+  } finally {release()}
+  report.entry=await entry
+  console.log('English selected before modules loaded and retained at title')
+  assert.equal(await page.locator('[data-act="deploy"]').first().textContent(),'New game')
+  assert.equal(await page.locator('#harbor-language').inputValue(),'en')
+  assert.equal(await locale.locator('[lang=en]').getAttribute('aria-pressed'),'true')
+  await locale.getByText('简体中文',{exact:true}).press('Enter')
+  assert.match(await page.title(),/末港/)
+  assert.equal(await page.locator('#harbor-language').inputValue(),'zh-CN')
+  assert.equal(await page.locator('[data-act="deploy"]').first().textContent(),'开始行动')
+  assert.equal(await page.evaluate(()=>window.__G.game.state),'title')
   await page.screenshot({path:new URL('title.png',out).pathname})
   // CH5 visual moved out of the critical path. Check the loader, hash, original
   // GLB and JPEG decode at the same URL before checking the complete manifest.
@@ -115,7 +140,9 @@ try {
   report.pause=await page.evaluate(()=>({state:window.__G.game.state,menu:window.__G.game.menus.root.textContent}))
   await page.screenshot({path:new URL('pause.png',out).pathname})
   await page.locator('[data-s="paused"] [data-act="settings"]').click()
+  assert.equal(await locale.isVisible(),false)
   await page.locator('#harbor-language').selectOption('en')
+  assert.equal(await locale.locator('[lang=en]').getAttribute('aria-pressed'),'true')
   await page.locator('#harbor-fps').selectOption('30')
   await page.locator('#harbor-mouseLook').selectOption('free')
   await page.waitForFunction(()=>document.documentElement.lang==='en')

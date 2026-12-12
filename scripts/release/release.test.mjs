@@ -34,7 +34,7 @@ test('static artifact has verified hashes and resolves every literal browser imp
       assert.ok(files.has(resolved),`${record.path}: unresolved ${specifier} -> ${resolved}`)
     }
   }
-  const html = await fs.readFile(path.join(dist,'last-harbor-night/index.html'),'utf8')
+  const html = await fs.readFile(path.join(dist,'index.html'),'utf8')
   assert.ok(html.includes(`src="${base}local/night.mjs"`))
 })
 
@@ -62,20 +62,31 @@ test('every public entry forces the full campaign before game startup', async ()
   const queries = ['', '?entry=legacy-sandbox&play=0', '?entry=campaign-m1&characterLab=1',
     '?entry=campaign-m3-a1&start=chapter3', '?entry=campaign-m5-c&start=chapter5&infectedLab=1&infectedSection=ch2.s1&legacy=1&light=neutral&aftermath=0',
     '?entry=campaign-m0&entry=campaign-m4-a1&%73tart=chapter4&q=low&seed=4207']
-  for (const file of ['index.html','campaign/index.html','last-harbor-night/index.html']) {
-    const html = await fs.readFile(path.join(dist,file),'utf8')
-    const script = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)[1]
+  const {base}=JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json')))
+  const home=await fs.readFile(path.join(dist,'index.html'),'utf8')
+  assert.ok(home.includes('id="harbor-locale"') && home.includes('lang="zh-CN">简体中文') && home.includes('lang="en">English'))
+  assert.ok(!home.includes('new URLSearchParams(location.search)'))
+  const script=html=>html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)[1]
+  for (const route of ['', 'campaign/', 'last-harbor-night/']) {
+    const html=await fs.readFile(path.join(dist,route,'index.html'),'utf8')
+    if(route)assert.ok(!html.includes('night.mjs'),'Old bookmarks must only redirect')
     for (const query of queries) {
-      let result
-      const location = new URL('https://example.com/'+file+query)
-      location.replace = value => { result = new URL(value) }
-      const history = { replaceState:(_state,_title,value) => { result = new URL(value) } }
-      vm.runInNewContext(script,{URL,location,history},{timeout:1000})
-      assert.equal(result.searchParams.get('entry'),'campaign-m5-c',file+query)
-      assert.equal(result.searchParams.getAll('entry').length,1)
-      assert.equal(result.searchParams.get('play'),'1')
-      for (const key of ['start','characterLab','infectedLab','infectedSection','legacy','light','aftermath']) assert.equal(result.searchParams.has(key),false,key)
-      if (query.includes('q=low')) { assert.equal(result.searchParams.get('q'),'low'); assert.equal(result.searchParams.get('seed'),'4207') }
+      let location=new URL('https://example.com'+base+route+query)
+      if(route){
+        location.replace=value=>{location=new URL(value)}
+        vm.runInNewContext(script(html),{URL,location},{timeout:1000})
+      }
+      assert.equal(location.pathname,base)
+      const window={},history={replaceState:(_state,_title,url)=>{location=new URL(url)}}
+      vm.runInNewContext(script(home),{URL,location,history,window},{timeout:1000})
+      const internal=new URLSearchParams(window.__harborQuery)
+      assert.deepEqual(internal.getAll('entry'),['campaign-m5-c'])
+      assert.equal(internal.get('play'),'1')
+      assert.equal(location.searchParams.has('entry')||location.searchParams.has('play'),false)
+      for (const key of ['start','characterLab','infectedLab','infectedSection','legacy','light','aftermath']) {
+        assert.equal(location.searchParams.has(key)||internal.has(key),false,key)
+      }
+      if(query.includes('q=low')){assert.equal(location.searchParams.get('q'),'low');assert.equal(internal.get('seed'),'4207')}
     }
   }
 })

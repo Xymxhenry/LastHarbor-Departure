@@ -65,17 +65,27 @@ export async function buildStatic(base = '/', output = path.join(root, 'dist'), 
   base = config.base
   if (path.dirname(output) !== root || path.basename(output) !== 'dist') throw Error('Output must be this release project’s dist/')
   const source = await fs.readFile(path.join(root, '.local/last-harbor/night.html'), 'utf8')
+  // The deployment validator only reads a finished artifact. Resolve the
+  // loading UI and its settings dependency when generating a new one.
+  const {entryLanguage}=await import('./entry-language.mjs')
   const modules = await runtimeModules()
   const inputs = new Set([...modules.keys(),...notices.map(name=>path.join(root,name)),
-    ...['package.json','package-lock.json','scripts/release/build-static.mjs','scripts/harbor/build-night.mjs',
+    ...['package.json','package-lock.json','scripts/release/build-static.mjs','scripts/release/entry-language.mjs','scripts/harbor/build-night.mjs',
       ...['graphics-adapters','i18n-adapters','campaign-ch2-booth-adapter','campaign-ch5-native-adapters']
         .map(name=>'scripts/harbor/'+name+'.mjs'),'几猫国产3A大作_V1-fable5.2.html'].map(name=>path.join(root,name))])
   await fs.rm(output, { recursive: true, force: true })
   await fs.mkdir(path.join(output, 'last-harbor-night'), { recursive: true })
   await fs.mkdir(path.join(output, 'local'), { recursive: true })
   const policy = `(${configureCampaignURL.toString()})`
-  const bootstrap = `<script>{const u=${policy}(new URL(location.href));history.replaceState(null,'',u)}</script>`
-  await fs.writeFile(path.join(output, 'last-harbor-night/index.html'), rebase(source, base).replace('<head>', '<head><link rel="icon" href="data:,">'+bootstrap))
+  // Keep engine flags private to the native loader. The visible URL is the
+  // site root, including on project-path builds and refreshes of old links.
+  const bootstrap = `<script>{const u=${policy}(new URL(location.href));window.__harborQuery=u.search;u.searchParams.delete('entry');u.searchParams.delete('play');history.replaceState(null,'',u)}</script>`
+  const shell = rebase(source,base)
+    .replaceAll('new URLSearchParams(location.search)','new URLSearchParams(window.__harborQuery)')
+    .replace('<head>', '<head><link rel="icon" href="data:,">'+bootstrap)
+    .replace('<style>.harbor-loading .menu',()=>entryLanguage()+'<style>.harbor-loading .menu')
+  if(shell.includes('location.search')||!shell.includes('id="harbor-locale"'))throw Error('Unexpected campaign entry shell')
+  await fs.writeFile(path.join(output,'index.html'),shell)
   for (const [file,code] of modules) {
     const name = relative(root,file)
     const destination = name.startsWith('scripts/harbor/') ? 'local/'+path.basename(file) : name
@@ -92,11 +102,11 @@ export async function buildStatic(base = '/', output = path.join(root, 'dist'), 
     await fs.copyFile(file, target)
     inputs.add(file)
   }
-  for (const route of ['', 'campaign']) {
-    const target = path.join(output, route, 'index.html')
-    await fs.mkdir(path.dirname(target), { recursive: true })
-    const destination = base + 'last-harbor-night/'
-    await fs.writeFile(target, `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Last Harbor: Departure</title><script>const u=new URL(${JSON.stringify(destination)},location.origin);u.search=location.search;${policy}(u);location.replace(u)</script><a href="${destination}?entry=campaign-m5-c&play=1">进入游戏 / Play</a>\n`)
+  // Old bookmarks and cached redirects still land on the single home page.
+  for (const route of ['campaign','last-harbor-night']) {
+    const target=path.join(output,route)
+    await fs.mkdir(target,{recursive:true})
+    await fs.writeFile(path.join(target,'index.html'),`<!doctype html><meta charset="utf-8"><title>Last Harbor: Departure</title><script>const u=new URL(${JSON.stringify(base)},location.origin);u.search=location.search;u.hash=location.hash;location.replace(u)</script><noscript><a href="${base}">Last Harbor: Departure</a></noscript>\n`)
   }
   await fs.writeFile(path.join(output, '.nojekyll'), '')
   if (config.customDomain) await fs.writeFile(path.join(output,'CNAME'),config.customDomain+'\n')
@@ -105,7 +115,7 @@ export async function buildStatic(base = '/', output = path.join(root, 'dist'), 
   await fs.writeFile(path.join(output, 'release-manifest.json'), JSON.stringify({schema:2,...config,entry:'campaign-m5-c',files,inputs:await recordsFor(root,inputs)},null,2)+'\n')
   const summary = await validateRelease(output)
   console.log(`Static release: ${summary.files} files, ${(summary.bytes/1024/1024).toFixed(2)} MiB, mode ${config.mode}, base ${base}`)
-  console.log(`Full campaign: ${base}campaign/; duplicate nonempty file groups: ${summary.duplicates.length}`)
+  console.log(`Full campaign: ${base}; duplicate nonempty file groups: ${summary.duplicates.length}`)
 }
 const safePath = name => typeof name === 'string' && name.length && !name.includes('\\') && !name.split('/').some(part=>!part || part==='.' || part==='..') && !path.isAbsolute(name)
 const publicFile = name => ['index.html','campaign/index.html','last-harbor-night/index.html','.nojekyll','CNAME',...notices].includes(name) ||

@@ -6,7 +6,7 @@ import fs from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 
 const dist = new URL('../../dist/',import.meta.url)
-const src = await fs.readFile(new URL('last-harbor-night/index.html',dist),'utf8')
+const src = await fs.readFile(new URL('index.html',dist),'utf8')
 const keys = [...src.matchAll(/<dl class="keys">[\s\S]*?<\/dl>/g)].map(m=>m[0])
 const template = src.match(/<div class="m-veil">[\s\S]*?<div class="loc-card"[^>]*>[\s\S]*?<\/div>/)?.[0]
 assert.ok(template && keys.length === 2)
