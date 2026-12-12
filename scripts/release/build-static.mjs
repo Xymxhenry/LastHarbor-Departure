@@ -67,7 +67,9 @@ export async function buildStatic(base = '/', output = path.join(root, 'dist'), 
   const source = await fs.readFile(path.join(root, '.local/last-harbor/night.html'), 'utf8')
   const modules = await runtimeModules()
   const inputs = new Set([...modules.keys(),...notices.map(name=>path.join(root,name)),
-    ...['package.json','package-lock.json','scripts/release/build-static.mjs','scripts/harbor/build-night.mjs','几猫国产3A大作_V1-fable5.2.html'].map(name=>path.join(root,name))])
+    ...['package.json','package-lock.json','scripts/release/build-static.mjs','scripts/harbor/build-night.mjs',
+      ...['graphics-adapters','i18n-adapters','campaign-ch2-booth-adapter','campaign-ch5-native-adapters']
+        .map(name=>'scripts/harbor/'+name+'.mjs'),'几猫国产3A大作_V1-fable5.2.html'].map(name=>path.join(root,name))])
   await fs.rm(output, { recursive: true, force: true })
   await fs.mkdir(path.join(output, 'last-harbor-night'), { recursive: true })
   await fs.mkdir(path.join(output, 'local'), { recursive: true })

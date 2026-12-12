@@ -1,3 +1,4 @@
+import {loadPacks,scheduleLaterChapters} from '../harbor/campaign-loading.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -79,13 +80,13 @@ test('every public entry forces the full campaign before game startup', async ()
   }
 })
 
-test('formal bootstrap loads all chapter resources with every trial disabled', async () => {
+test('formal bootstrap installs all five chapters, defers the repair visual and warms during the CH4 opening', async () => {
   const source=await fs.readFile(path.join(root,'scripts/harbor/night.mjs'),'utf8')
   const boot=source.slice(source.indexOf('// The release always installs'))
-  let options,warmed=false,started=false
-  const equipment={},asset={},bank={},chapter3={assets:{}},chapter4={},repair={}
+  let options,warmed=false,started=false,preloaded=false,onObjective
+  const equipment={},asset={},bank={},chapter3={assets:{}},chapter4={},repair={preload:async()=>{preloaded=true},get loaded(){return preloaded}}
   const node={children:[],querySelector(){return this},insertAdjacentHTML(){},remove(){},style:{}}
-  const g={game:{menus:{root:node}}},T={},settings={}
+  const g={game:{menus:{root:node}},events:{on:(event,fn)=>{if(event==='campaign:objective')onObjective=fn}}},T={},settings={}
   const modules={
     './equipment.mjs':{installEquipment:(_g,options)=>{assert.equal(options.campaignProbe,true);assert.equal(options.campaignM2,true);return equipment}},
     './infrastructure.mjs':{installInfrastructure:()=>({})},'./reinforcements.mjs':{installReinforcements:()=>({})},
@@ -94,17 +95,28 @@ test('formal bootstrap loads all chapter resources with every trial disabled', a
     './character-assets.mjs':{loadInfectedAsset:async()=>asset},'./character-audio.mjs':{loadInfectedAudio:async()=>bank},
     './campaign-ch3-runtime.mjs':{loadChapter3RuntimeResources:async()=>chapter3},'./campaign-ch3-environment.mjs':{buildChapter3Environment(){}},
     './campaign-ch4-assets.mjs':{loadChapter4Assets:async()=>chapter4},'./campaign-ch4-environment.mjs':{buildChapter4Environment(){}},
-    './campaign-ch5-repair-asset.mjs':{loadChapter5RepairAsset:async()=>repair},
-    './campaign-m2.mjs':{installCampaignM2:(_g,_e,value)=>{options=value;return {chapter5:{battle:{warmup(){warmed=true}}}}}},
+    './campaign-ch5-repair-asset.mjs':{deferredRepairAsset:()=>repair},
+    './campaign-map.mjs':{installCampaignMap:()=>({})},
+    './campaign-m2.mjs':{installCampaignM2:(_g,_e,value)=>{options=value;return {readSave:()=>({}),chapter5:{battle:{warmup(){warmed=true}}}}}},
   }
   const window={__lastHarborPendingStart:()=>{started=true}}
   const document={documentElement:{classList:{remove(){}}},getElementById:()=>node}
-  await vm.runInNewContext(`(async()=>{${boot.replaceAll('import(','load(')}})()`,{g,T,window,document,settings,lamps:[],mesh(){},lamp(){},load:async name=>{assert.ok(modules[name],name);return modules[name]}})
+  await vm.runInNewContext(`(async()=>{${boot.replaceAll('import(','load(')}})()`,{g,T,window,document,settings,lamps:[],mesh(){},lamp(){},
+    loadPacks,scheduleLaterChapters:(...args)=>{
+      const [game,campaign,repair,loading]=args
+      return scheduleLaterChapters(game,campaign,repair,loading,fn=>fn())
+    },loading:{progress(){},report(){}},preferences:{},i18n:{},
+    installGraphics:()=>({}),installPlayerInterface(){},load:async name=>{assert.ok(modules[name],name);return modules[name]}})
   for (const flag of ['chapter4Available','chapter5Available','chapter5Combat','chapter5Fuel','chapter5Ending']) assert.equal(options[flag],true,flag)
   for (const flag of ['chapter3Trial','chapter4Trial','chapter5Trial']) assert.equal(options[flag],false,flag)
   assert.equal(options.chapter3Resources,chapter3);assert.equal(options.repairResources,repair)
   assert.equal(options.infected.asset,asset);assert.equal(options.infected.bank,bank)
-  assert.equal(g.campaignAssets.chapter4,chapter4);assert.equal(warmed,true);assert.equal(started,true)
+  assert.equal(g.campaignAssets.chapter4,chapter4);assert.equal(warmed,false);assert.equal(started,true)
+  assert.equal(preloaded,false)
+  onObjective({type:'chapter2-crossed'})
+  assert.equal(preloaded,true)
+  onObjective({type:'chapter4-crossed'})
+  assert.equal(warmed,true)
 })
 
 

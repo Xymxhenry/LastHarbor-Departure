@@ -7,7 +7,7 @@ import {nativeChapter5Fixture} from './campaign-ch5-warehouse.check.mjs'
 import {capsulePath,navPath} from './campaign-ch2.check.mjs'
 import {createInfrastructure} from './infrastructure-state.mjs'
 import {createChapter5Facilities} from './campaign-ch5-facilities.mjs'
-import {CH5_REPAIR_SOURCE,loadChapter5RepairAsset,createChapter5RepairAsset} from './campaign-ch5-repair-asset.mjs'
+import {CH5_REPAIR_SOURCE,loadChapter5RepairAsset,createChapter5RepairAsset,deferredRepairAsset} from './campaign-ch5-repair-asset.mjs'
 import {installChapter5Ammo,CH5_REUSABLE_AMMO_SITES} from './campaign-ch5-ammo.mjs'
 
 const bytes=await fs.readFile(new URL(`../../${CH5_REPAIR_SOURCE.path}`,import.meta.url)),json=value=>JSON.parse(JSON.stringify(value))
@@ -182,4 +182,24 @@ test('CH5 native player can release crouch beneath rising boat gate and automati
   assert.ok(released);assert.ok(crossed);assert.equal(g.player.crouching,false);assert.equal(g.player.health,100)
   assert.equal(fac.snapshot().phase,'opening')
   t.diagnostic(JSON.stringify({feet:g.player.pos.toArray(),progress:fac.capture().gateProgress,crouching:g.player.crouching}))
+})
+
+test('deferred CH5 repair model matches the always-present collider, retries failed loads and shares a single decode',async()=>{
+  const {T}=await nativeChapter5Fixture()
+  let calls=0
+  const deferred=deferredRepairAsset(T,async()=>{
+    if(++calls===1)throw Error('injected failure')
+    return (await resources(T)).asset
+  })
+  assert.equal(deferred.root.children.length,0)
+  await assert.rejects(deferred.preload(),/injected failure/)
+  await Promise.all([deferred.preload(),deferred.preload()])
+  assert.equal(calls,2)
+  assert.ok(deferred.loaded)
+  assert.equal(deferred.root.children.length,1)
+  const b=new T.Box3().setFromObject(deferred.root)
+  assert.ok(b.min.distanceTo(deferred.localBounds.min)<1e-6)
+  assert.ok(b.max.distanceTo(deferred.localBounds.max)<1e-6)
+  deferred.dispose();deferred.dispose()
+  assert.equal(deferred.loaded,false)
 })

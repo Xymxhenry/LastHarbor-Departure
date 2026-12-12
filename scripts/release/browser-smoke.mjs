@@ -7,9 +7,25 @@ const manifest=JSON.parse(await fs.readFile(new URL('../../dist/release-manifest
 assert.equal(address.pathname,manifest.base,'Preview URL must match the static package base')
 const out = new URL(`../../artifacts/browser-smoke/${manifest.mode}/`,import.meta.url)
 await fs.mkdir(out,{recursive:true})
-const browser=await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=user-gesture-required']})
-const page=await browser.newPage({viewport:{width:1280,height:800}})
-const report={address:address.href,mode:manifest.mode,browser:browser.version(),scope:'Title, Chapter 1 opening, input/audio, menu, refresh and static assets; no full playthrough',errors:[]}
+const software=process.env.SOFTWARE_GL==='1'
+const browser=await chromium.launch({
+  ...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'}),
+  headless:true,args:['--autoplay-policy=user-gesture-required',
+    ...(software?['--disable-gpu-watchdog','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[])]
+})
+const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:800}})
+const uiProbe=process.env.HARBOR_UI_PROBE==='1'
+page.setDefaultTimeout(software?300000:90000)
+// Separate, explicitly reported fallback for CPU-only CI workers. Exercise
+// native WebGL boot, then freeze only 3D drawing. Never use this for FPS.
+if(uiProbe)await page.addInitScript(()=>{
+  const timer=setInterval(()=>{
+    if(!window.__ready)return
+    clearInterval(timer)
+    window.__G.render.frame=()=>{}
+  },10)
+})
+const report={uiProbe,software,address:address.href,mode:manifest.mode,browser:browser.version(),scope:'Title, Chapter 1 opening, input/audio, menu, refresh and static assets; no full playthrough',errors:[]}
 page.on('pageerror',error=>report.errors.push(error.stack))
 page.on('console',message=>{if(message.type()==='error') report.errors.push(message.text())})
 page.on('response',response=>{if(response.status()>=400) report.errors.push(`${response.status()} ${response.url()}`)})
@@ -17,7 +33,7 @@ page.on('requestfailed',request=>{if(request.failure()?.errorText!=='net::ERR_AB
 async function title(url,reload=false) {
   if(reload) await page.reload()
   else await page.goto(url)
-  await page.waitForFunction(()=>typeof window.__lastHarborCampaign?.snapshot==='function',null,{timeout:90000})
+  await page.waitForFunction(()=>typeof window.__lastHarborCampaign?.snapshot==='function',null,{timeout:software?300000:90000})
   await page.getByRole('button',{name:'开始行动',exact:true}).waitFor({state:'visible'})
   const snapshot=await page.evaluate(()=>window.__lastHarborCampaign.snapshot())
   assert.equal(snapshot.entry,'campaign-m5-c');assert.equal(snapshot.chapter.currentChapter,'CH1');assert.equal(snapshot.chapter5Trial,false)
@@ -27,7 +43,21 @@ async function title(url,reload=false) {
 try {
   const url=new URL(address);url.search='?q=low&dynres=0&seed=4207'
   report.entry=await title(url.href)
+  console.log('Loaded title and complete campaign')
   await page.screenshot({path:new URL('title.png',out).pathname})
+  // CH5 visual moved out of the critical path. Check the loader, hash, original
+  // GLB and JPEG decode at the same URL before checking the complete manifest.
+  report.deferred=await page.evaluate(async base=>{
+    const module=await import(base+'local/campaign-ch5-repair-asset.mjs')
+    const path=base+module.CH5_REPAIR_SOURCE.path
+    const seen=performance.getEntriesByType('resource').some(r=>decodeURI(new URL(r.name).pathname)===path)
+    const resource=module.deferredRepairAsset(window.__G.THREE)
+    await resource.preload()
+    const loaded=resource.loaded
+    resource.dispose()
+    return {seen,loaded}
+  },manifest.base)
+  assert.deepEqual(report.deferred,{seen:false,loaded:true})
   report.resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>({url:r.name,status:r.responseStatus})))
   const loaded=report.resources.map(r=>decodeURI(new URL(r.url).pathname))
   for(const file of manifest.files.filter(file=>/\.(ogg|glb|jpg)$/.test(file.path))) assert.ok(loaded.includes(manifest.base+file.path),`Resource not loaded: ${file.path}`)
@@ -40,6 +70,9 @@ try {
   await page.waitForFunction(()=>window.__lastHarborNarrative.snapshot().active)
   report.opening=await page.evaluate(()=>window.__lastHarborNarrative.snapshot())
   assert.equal(report.opening.mode,'intro')
+  await page.keyboard.press('KeyM')
+  assert.equal(await page.evaluate(()=>window.__lastHarborMap.isOpen()),false)
+  assert.equal(await page.evaluate(()=>window.__lastHarborCampaign.readSave().status),'ready')
   report.audioAfterClick=await page.evaluate(()=>window.__G.audio.ctx.state)
   assert.equal(report.audioAfterClick,'running')
   await page.screenshot({path:new URL('chapter1-opening.png',out).pathname})
@@ -51,17 +84,52 @@ try {
   await page.waitForFunction(()=>!!document.pointerLockElement)
   report.input=await page.evaluate(()=>({pointerLock:!!document.pointerLockElement,mode:window.__G.input.mode,chapter:window.__lastHarborCampaign.snapshot().chapter.currentChapter}))
   assert.equal(report.input.chapter,'CH1')
+  await page.keyboard.press('KeyM')
+  await page.waitForFunction(()=>window.__lastHarborMap.isOpen())
+  assert.equal(await page.evaluate(()=>window.__G.game.state),'paused')
+  report.map=await page.evaluate(()=>window.__lastHarborMap.snapshot())
+  assert.ok(report.map.objective.id && report.map.chapter==='CH1')
+  await page.screenshot({path:new URL('map.png',out).pathname})
+  await page.keyboard.press('Equal')
+  assert.ok(await page.evaluate(()=>window.__lastHarborMap.snapshot().scale)>report.map.scale)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>window.__G.game.state==='playing'&&!window.__lastHarborMap.isOpen())
+  await page.keyboard.press('KeyN')
+  assert.equal(await page.evaluate(()=>window.__lastHarbor.settings.minimap),false)
+  await page.keyboard.press('KeyN')
   await page.keyboard.press('KeyP')
   await page.waitForFunction(()=>window.__G.game.state==='paused')
   report.pause=await page.evaluate(()=>({state:window.__G.game.state,menu:window.__G.game.menus.root.textContent}))
   await page.screenshot({path:new URL('pause.png',out).pathname})
+  await page.locator('[data-s="paused"] [data-act="settings"]').click()
+  await page.locator('#harbor-language').selectOption('en')
+  await page.locator('#harbor-fps').selectOption('30')
+  await page.waitForFunction(()=>document.documentElement.lang==='en')
+  assert.equal(await page.evaluate(()=>window.__G.game.state),'paused')
+  await page.screenshot({path:new URL('settings-en.png',out).pathname})
+  report.locale=await page.evaluate(()=>window.__lastHarborI18n.snapshot())
+  assert.deepEqual(report.locale.missing,[])
+  assert.equal(await page.evaluate(()=>window.__lastHarborGraphics.snapshot().targetFps),30)
+  await page.locator('#harbor-language').selectOption('zh-CN')
+  await page.locator('[data-act="close-panel"]').click()
   await page.getByRole('button',{name:'继续游戏',exact:true}).click()
   await page.waitForFunction(()=>window.__G.game.state==='playing')
+  console.log('Checked controls, map, live language and persistent settings')
   report.reloaded=await title(page.url(),true)
+  assert.equal(await page.evaluate(()=>window.__lastHarbor.settings.fps),30)
+  await page.locator('#harbor-continue').waitFor({state:'visible'})
+  page.once('dialog',dialog=>dialog.dismiss())
+  await page.locator('[data-act="deploy"]').click()
+  assert.equal(await page.evaluate(()=>window.__G.game.state),'title')
+  await page.locator('#harbor-continue').click()
+  await page.waitForFunction(()=>window.__G.game.state==='playing')
+  report.continued=await page.evaluate(()=>window.__lastHarborCampaign.readSave().entry.state.currentChapter)
+  assert.equal(report.continued,'CH1')
   report.campaignRoute=await title(new URL('campaign/?q=low&dynres=0&seed=4207',address).href)
   await page.goto(new URL('CREDITS.md',address).href)
   await page.goBack()
-  await page.waitForFunction(()=>typeof window.__lastHarborCampaign?.snapshot==='function',null,{timeout:90000})
+  await page.waitForFunction(()=>typeof window.__lastHarborCampaign?.snapshot==='function',null,{timeout:software?300000:90000})
   await page.getByRole('button',{name:'开始行动',exact:true}).waitFor({state:'visible'})
   report.backNavigation=await page.evaluate(()=>window.__lastHarborCampaign.snapshot().chapter.currentChapter)
   assert.equal(report.backNavigation,'CH1')

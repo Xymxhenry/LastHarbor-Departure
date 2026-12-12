@@ -1,6 +1,6 @@
 {
   "name": "lastharbor-departure",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Last Harbor: Departure — a five-chapter first-person escape through a stormbound harbor.",
@@ -18,6 +18,7 @@
     "test": "node scripts/release/test.mjs",
     "test:release": "node --test scripts/release/*.test.mjs",
     "pages:prepare": "node scripts/release/prepare-pages.mjs",
+    "benchmark": "node scripts/release/benchmark.mjs",
     "test:browser": "node scripts/release/browser-smoke.mjs",
     "build:pages": "node scripts/harbor/build-night.mjs && node scripts/release/build-static.mjs --mode=custom-domain",
     "build:pages:project": "node scripts/harbor/build-night.mjs && node scripts/release/build-static.mjs --mode=project",
