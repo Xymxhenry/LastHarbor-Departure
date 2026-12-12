@@ -40,26 +40,33 @@ test('accepted M3-A0 main lane is observable while its west cargo detour occlude
     }
     position.set(20,0,-141);assert.equal(sight.getVisibleTarget(),null,'opposite approach outside the starting view')
     position.set(15,0,-140);assert.equal(sight.getVisibleTarget(),null,'outside the initial sector')
-    sight.scan(3)
+    for(let i=0;i<24;i++)sight.watch(.25)
+    assert.equal(sight.snapshot().yaw,SNIPER_CONFIG.yaw)
     assert.equal(sight.getVisibleTarget(),null,'an obstructed position on this side remains hidden')
     position.set(20,0,-141)
-    assert.ok(sight.getVisibleTarget(),'the exposed opposite side becomes visible during a watch sweep')
+    for(let i=0;i<6;i++)sight.watch(.25)
+    assert.ok(sight.getVisibleTarget(),'sustained exposure on the opposite side attracts attention')
   }finally{f.dispose()}
 })
 
-test('a full watch sweep covers the initial blind side, respects cover and freezes at dt=0',async()=>{
+test('watch stays still before detection and holds its last bearing after contact is lost',async()=>{
   const {g,T}=await nativeFixture()
   const position=new T.Vector3(0,0,12)
   g.player={alive:true,enabled:true,captureCampaignCollider:()=>({position:position.clone(),radius:.32,height:1.8})}
   const sight=createSniperPerception(g,{getEye:()=>new T.Vector3(0,1.7,0),getMuzzle:()=>new T.Vector3(0,1.5,0)},
     {...SNIPER_CONFIG,yaw:0})
   assert.equal(sight.getVisibleTarget(),null)
-  for(let i=0;i<30;i++)sight.scan(.1)
+  for(let i=0;i<4;i++)assert.equal(sight.watch(.25),0)
+  sight.watch(.25)
   const facing=sight.snapshot().yaw
   assert.ok(sight.getVisibleTarget())
-  assert.equal(sight.scan(0),facing)
+  assert.equal(sight.watch(0),facing)
   const cover=g.physics.addBox([-2,0,6],[2,3,7],{surface:'metal'})
   assert.equal(sight.getVisibleTarget(),null)
+  for(let n=0;n<120;n++)assert.equal(sight.watch(.25),facing)
+  position.set(0,0,-100)
+  for(let n=0;n<60;n++)assert.equal(sight.watch(.25),facing)
+  position.z=12
   g.physics.removeBox(cover)
   assert.ok(sight.getVisibleTarget())
   sight.face(0)

@@ -14,6 +14,8 @@
 
 ## v1.1 新增内容
 
+**[v1.1.4 更新记录](CHANGELOG.md)** · 七号泊位的感染者、机械猎狗和清场人员现在能绕过货柜，一路追到围栏和码头边缘。
+
 - **自己选路。** 按 **M** 查看地图和任务记录。金色菱形标出目的地，蓝色加号标出补给。地图不预设路线。
 - **更有余地的开局。** 第二章进入货道后才会惊动第一批感染者。你可以先折返补给，也可以绕过三座岗亭。
 - **高处也有追兵。** 七号泊位的感染者会沿货柜和仓库的楼梯追上来。跳跃或站上箱子时，它们仍会追踪你。
@@ -133,7 +135,7 @@ npm run dev
 
 本地预览运行时，执行 `node scripts/release/campaign-browser.mjs` 可从新游戏连续回放到结算。设定 `HARBOR_LANG=zh-CN` 可切换为中文。测试使用固定时钟并跳过中间的 3D 绘制。运行条件和实机检查详见[RC3 验收记录](docs/V1.1-QA.md)。
 
-- [v1.1 更新记录](CHANGELOG.md) · [五章验收](docs/V1.1-QA.md) · [地图与关卡复测](docs/V1.1-RC4.md)
+- [更新记录](CHANGELOG.md) · [五章验收](docs/V1.1-QA.md) · [地图与关卡复测](docs/V1.1-RC4.md)
 - [第二章改动](docs/CH2-GAMEPLAY.md) · [感染者 AI](docs/INFECTED-AI.md) · [战斗](docs/COMBAT.md)
 - [地图导航](docs/NAVIGATION.md) · [本地化](docs/LOCALIZATION.md) · [性能前后对比](docs/PERFORMANCE.md)
 

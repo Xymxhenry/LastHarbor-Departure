@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { test,after } from 'node:test'
 import { nativeChapter3Fixture } from './campaign-ch3.check.mjs'
+import { CH3_ROUTES } from './campaign-ch3-layout.mjs'
 import { CH3_RESCUE_BLOCKERS } from './campaign-ch3-deployment.mjs'
 import { CH3_RESCUE_DOOR as door } from './campaign-ch3-rescue.mjs'
 import { createCampaignState, applyCampaignEvent } from './campaign-state.mjs'
@@ -134,7 +135,7 @@ test('initial/intro/modal combat gates disable native targets and hearing; accep
     for(const mode of ['not-entered','intro-unread','opening']){
       if(mode==='intro-unread')a.mission.chapter3Entered=true
       if(mode==='opening'){a.mission.chapter3IntroRead=true;a.setIntro(true)}
-      a.tick(1);assert.equal(r.sniper.target.actor.active,false);assert.ok(r.clearance.members.every(m=>!m.target.actor.active))
+      a.tick(1);assert.equal(r.sniper.target.actor.active,false);assert.equal(r.apronSniper.target.actor.active,false);assert.ok(r.clearance.members.every(m=>!m.target.actor.active))
       assert.equal(r.sniper.target.actor.damage(200,v(),v(1,0,0),'body'),false)
       g.events.emit('weapon:fire',{origin:g.player.pos.clone().add(v(0,1.6,0)),dir:v(1,0,0)})
       assert.ok(r.clearance.capture().members.every(m=>m.lastKnown===null))
@@ -171,15 +172,78 @@ test('only c3-2/c3-3 unlock; rescue E cannot start testimony; next fresh E needs
   }finally{a.dispose()}
 })
 
-test('real native tower death emits defeated once and checkpoints without full diagnostic snapshots',()=>{
+test('each lookout has separate HP and checkpoint state, only the last death resolves the encounter',()=>{
   const a=fixture(),{runtime:r}=a
   try {
     a.enable();r.sniper.snapshot=()=>{throw Error('diagnostic snapshot in native loop')}
     r.clearance.snapshot=()=>{throw Error('diagnostic snapshot in native loop')}
     r.sniper.target.actor.damage(200,v(8,6,-154),v(0,0,-1),'body');a.tick()
+    assert.deepEqual(a.emitted,[])
+    assert.equal(r.apronSniper.target.actor.hp,200)
+    assert.notEqual(r.sniper.target.actor.id,r.apronSniper.target.actor.id)
+    const partial=json(r.capture())
+    assert.equal(r.validateCapture(partial,a.mission),true)
+    r.apronSniper.target.actor.damage(25,v(),v(1,0,0),'body')
+    r.reset(partial);a.tick()
+    assert.equal(r.sniper.target.actor.alive,false)
+    assert.equal(r.apronSniper.target.actor.hp,200)
+    r.apronSniper.target.actor.damage(200,v(),v(1,0,0),'body');a.tick()
     assert.deepEqual(a.emitted,[{type:'sniper-threat-resolved',method:'defeated'}])
-    assert.ok(a.checkpoints.some(e=>e.kind==='ch3-sniper-defeated'))
+    assert.equal(a.checkpoints.filter(e=>e.kind==='ch3-sniper-defeated').length,2)
     assert.equal(r.validateCapture(json(r.capture()),a.mission),true)
+  }finally{a.dispose()}
+})
+
+test('legacy entries keep the old resolution and a surviving second lookout can be bypassed',()=>{
+  for(const dead of [false,true]){
+    const a=fixture(),r=a.runtime
+    try{
+      a.enable()
+      if(dead){
+        for(const actor of [r.apronSniper.target.actor,r.sniper.target.actor])actor.damage(200,v(),v(1,0,0),'body')
+      }
+      const old=json(r.capture());old.version=1;delete old.apronSniper;delete old.sniper.yaw
+      r.reset(old);a.tick()
+      assert.equal(r.apronSniper.target.actor.alive,!dead)
+      assert.equal(r.validateCapture(json(r.capture()),a.mission),true)
+      if(!dead){
+        r.sniper.target.actor.damage(200,v(),v(1,0,0),'body')
+        a.rescueWorker()
+        assert.ok(a.emitted.some(e=>e.method==='bypassed'))
+        assert.equal(r.validateCapture(json(r.capture()),a.mission),true)
+      }
+    }finally{a.dispose()}
+  }
+})
+
+test('two marked decks cover different parts of the main apron while west retains physical cover',()=>{
+  const a=fixture(),r=a.runtime
+  try{
+    const left=r.apronSniper.visual.root.position,right=r.sniper.visual.root.position
+    assert.ok(left.x>-26&&right.x>-26&&left.distanceTo(right)>25)
+    const deck=a.g.physics.raycast(left.clone().add(v(0,.25,0)),v(0,-1,0),.5)
+    assert.equal(deck.box.tag,'campaign-ch3-apron-platform')
+    assert.ok(left.y>5&&Math.abs(deck.dist-.25)<1e-4)
+    for(const code of ['06-A','06-B'])assert.ok(f.layer.root.getObjectByName('berth-'+code))
+    const visible=(tower,p)=>a.g.physics.lineOfSight(tower.clone().add(v(0,1.5,0)),p)
+    const sample=route=>{
+      const points=[]
+      for(let i=1;i<route.length;i++){
+        const from=route[i-1],to=route[i],n=Math.ceil(Math.hypot(to.x-from.x,to.z-from.z))
+        for(let step=0;step<n;step++){
+          const x=from.x+(to.x-from.x)*step/n,z=from.z+(to.z-from.z)*step/n
+          if(a.g.physics.nav.isWalkable(x,z))points.push(v(x,1.68,z))
+        }
+      }
+      return points
+    }
+    const main=sample(CH3_ROUTES.main).filter(p=>p.x>-27),west=sample(CH3_ROUTES.west)
+    assert.ok(main.length>120&&west.length>180)
+    const either=p=>visible(left,p)||visible(right,p)
+    assert.ok(west.filter(either).length<west.length*.15)
+    assert.ok(main.filter(p=>visible(left,p)&&!visible(right,p)).length>main.length*.1)
+    assert.ok(main.some(p=>!either(p)))
+    for(const [x,z] of [[-56,-127],[-40,-142],[-56,-176],[-56,-163]])assert.equal(either(v(x,1.68,z)),false)
   }finally{a.dispose()}
 })
 
@@ -216,7 +280,7 @@ test('JSON capture validates rescue, mission credential, radio and sniper invari
   const a=fixture(),{runtime:r}=a
   try {
     a.rescueWorker();const saved=json(r.capture()),flags={...a.mission}
-    for(const change of [s=>s.version=9,s=>s.rescue.unlocked=false,s=>s.sniper.hp=201,s=>s.sniper.alive=false,
+    for(const change of [s=>s.version=9,s=>delete s.apronSniper,s=>s.apronSniper.hp=220,s=>s.apronSniper.yaw=NaN,s=>s.rescue.unlocked=false,s=>s.sniper.hp=201,s=>s.sniper.alive=false,
       s=>s.sniper.core.direction=[NaN,0,1],s=>s.sniper.core.shotId=-1,s=>s.sniper.core.state='DEAD',
       s=>s.progress.radio.played.push('warning:0'),s=>s.progress.radio.queue.push('missing:0'),
       s=>s.clearance.members.find(m=>m.id==='c3-2').alive=true]){

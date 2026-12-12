@@ -6,6 +6,7 @@ import {parse} from '@babel/parser'
 import {test} from 'node:test'
 import {isMain} from './campaign-ch2.check.mjs'
 import {CH5_NATIVE_ADAPTERS} from './campaign-ch5-native-adapters.mjs'
+import { createChapter5Navigation,inChapter5 } from './campaign-ch5-spawns.mjs'
 import {createChapter5Combat} from './campaign-ch5-combat.mjs'
 import {installChapter5Native} from './campaign-ch5-native.mjs'
 import {installCharacterTarget} from './character-native-target.mjs'
@@ -31,7 +32,7 @@ parse(prefix)
 const fixtureMath=Object.create(Math)
 const native=vm.runInNewContext(`(()=>{${prefix};return {T:lt,physics:d3,enemies:Em,combat:zv,rng:il}})()`,{console,performance,AbortController,Math:fixtureMath},{timeout:15000})
 
-export async function robotFixture({hooks=true}={}){
+export async function robotFixture({hooks=true,terrain=null}={}){
   fixtureMath.random=native.rng(4207)
   const T=native.T,handlers=new Map(),events=[],loops=new Set(),materials=new Map(),texture=new T.Texture()
   const get=name=>{if(!materials.has(name))materials.set(name,new T.MeshStandardMaterial({name,map:texture}));return materials.get(name)}
@@ -47,10 +48,11 @@ export async function robotFixture({hooks=true}={}){
   g.player={id:'player',pos:v(25,0,25),eye:v(25,1.65,25),vel:v(),forward:v(0,0,-1),alive:true,enabled:true,onGround:true,health:1000,
     damage(n){this.health-=n;if(this.health<=0)this.alive=false},captureCampaignCollider(){return {position:this.pos,radius:.32,height:this.crouching?1.15:1.8}}}
   g.camera=new T.PerspectiveCamera();g.camera.position.copy(g.player.eye)
-  g.physics=native.physics(g);g.physics.build();g.combat=native.combat(g);g.enemies=await native.enemies(g)
+  g.physics=terrain??native.physics(g);g.physics.build();g.combat=native.combat(g);g.enemies=await native.enemies(g)
   let active=true
-  const combat=createChapter5Combat(g,{active:()=>active,contains:p=>p.x>=-39&&p.x<=29&&p.z>=-29&&p.z<=29})
-  const bridge=hooks?installChapter5Native(g,{combat,active:()=>active}):null
+  const navigation=terrain?createChapter5Navigation(g):null
+  const combat=createChapter5Combat(g,{active:()=>active,contains:terrain?inChapter5:p=>p.x>=-39&&p.x<=29&&p.z>=-29&&p.z<=29})
+  const bridge=hooks?installChapter5Native(g,{combat,active:()=>active,navigation}):null
   const people=[]
   function person(id,kind,position,forward=v(0,0,-1)){
     const root=new T.Group();root.position.copy(position);g.scene.add(root)

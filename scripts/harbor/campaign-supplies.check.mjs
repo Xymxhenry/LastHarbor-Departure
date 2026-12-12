@@ -59,11 +59,11 @@ test('physical supply station requires fresh E, range, height, facing and origin
   assert.deepEqual(f.emitted,[{type:'supplies-acquired',ammo:true,flashlight:true}])
 })
 
-test('one finite ammo grant does not grant ownership, change magazine rounds or enable locked pickups',()=>{
+test('warehouse fills magazine and reserve without unlocking unowned equipment',()=>{
   const f=fixture();f.equipment.setPickupEnabled('rifle',false);f.equipment.setPickupEnabled('knife',false)
   f.pickup('pistol');f.g.weapon.ammo=5;f.g.weapon.reserve=3
   assert.equal(f.collect(),true);const saved=f.equipment.capture()
-  assert.deepEqual(saved.slots.pistol,{owned:true,ammo:5,reserve:48})
+  assert.deepEqual(saved.slots.pistol,{owned:true,ammo:12,reserve:48})
   assert.deepEqual(saved.slots.rifle,{owned:false,ammo:40,reserve:160});assert.equal(saved.pickupEnabled.rifle,false)
   for(let n=0;n<5;n++)assert.equal(f.collect(),false)
   assert.deepEqual(f.equipment.capture(),saved);assert.equal(f.emitted.length,1)
@@ -98,6 +98,15 @@ test('beam follows current camera including pitch in the same root tick; origina
   const light=f.g.scene.getObjectByName('campaign-flashlight-beam');assert.ok(light.isSpotLight);assert.equal(light.castShadow,true);assert.equal(light.layers.mask,1)
 })
 
+test('warehouse refills both carried slots even when the pistol is holstered',()=>{
+  const f=fixture();f.pickup('pistol');f.g.weapon.ammo=0;f.g.weapon.reserve=0
+  f.pickup('rifle');f.g.weapon.ammo=4;f.g.weapon.reserve=3
+  assert.equal(f.collect(),true)
+  const {slots}=f.equipment.capture()
+  assert.deepEqual(slots.pistol,{owned:true,ammo:12,reserve:48})
+  assert.deepEqual(slots.rifle,{owned:true,ammo:40,reserve:160})
+})
+
 test('flashlight yields original support hand to reload and preserves ammo transfer, pause and knife poses',()=>{
   const f=fixture();f.pickup('pistol');f.collect();f.g.weapon.ammo=4
   const reserve=f.g.weapon.reserve;assert.equal(f.g.weapon.reloadNow(),true);f.frame();assert.equal(f.supplies.snapshot().beam.active,false)
@@ -130,7 +139,6 @@ test('checkpoint retries restore consumed supplies and independent ammo without 
 test('both physical stations use shared anchors and yaw with shelf collision behind their interaction points',()=>{
   const f=fixture(),snap=f.supplies.snapshot()
   assert.deepEqual([...snap.exitPosition],[...CH1.exitSupplies.position]);assert.equal(snap.yaw,CH1.supplies.yaw);assert.equal(snap.exitYaw,CH1.exitSupplies.yaw)
-  assert.deepEqual(snap.ammoGrant,{pistol:48})
   for(const [anchor,name,tag] of [[CH1.supplies,'campaign-warehouse-supply-station','campaign-supplies-shelf'],[CH1.exitSupplies,'campaign-exit-ammo-station','campaign-exit-supplies-shelf']]){
     const group=f.g.scene.getObjectByName(name),collider=f.g.physics.boxes.find(b=>b.tag===tag)
     assert.deepEqual([...group.position.toArray()],[...anchor.position]);assert.equal(group.rotation.y,anchor.yaw)

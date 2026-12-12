@@ -3,15 +3,16 @@ import { test } from 'node:test'
 import { nativeFixture } from './campaign-ch2.check.mjs'
 import { installCharacterTarget } from './character-native-target.mjs'
 import { installChapter3Clearance } from './campaign-ch3-clearance.mjs'
+import { createChapter5Navigation,inChapter5 } from './campaign-ch5-spawns.mjs'
 import { createChapter5Combat } from './campaign-ch5-combat.mjs'
 
 // Real native Three/physics/nav, actual target damage and CH5 combat registry.
 // The mesh/animation port is deliberately a test double, not visual acceptance.
 const {g:base,T}=await nativeFixture(),v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 const json=value=>JSON.parse(JSON.stringify(value))
-function fixture(){
-  const physics=base.physics,originalMove=physics.moveCapsule
-  for(const b of [...physics.boxes])physics.removeBox(b)
+function fixture(terrain=null){
+  const physics=terrain??base.physics,originalMove=physics.moveCapsule
+  if(!terrain)for(const b of [...physics.boxes])physics.removeBox(b)
   physics.bounds.min.set(-40,0,-30);physics.bounds.max.set(30,20,30);physics.build()
   const listeners=new Map(),events=[]
   const bus={on(k,f){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(f)},
@@ -22,7 +23,7 @@ function fixture(){
     captureCampaignCollider(){return {position:this.pos.clone(),radius:.32,height:1.8}},
     damage(amount){this.health-=amount;if(this.health<=0){this.alive=false;bus.emit('player:dead',{})}}}
   let intro=false,active=true
-  const contains=p=>p.x>=-39&&p.x<=29&&p.z>=-29&&p.z<=29
+  const contains=terrain?inChapter5:p=>p.x>=-39&&p.x<=29&&p.z>=-29&&p.z<=29
   const combat=createChapter5Combat(g,{active:()=>active&&!intro,contains})
   const visuals=[],targets=[]
   function createVisual(){
@@ -38,7 +39,7 @@ function fixture(){
       dispose(){disposed=true;root.removeFromParent();mesh.geometry.dispose();mesh.material.dispose()},snapshot:()=>({role,disposed,updates})}
     visuals.push(visual);return visual
   }
-  const navigation={contains,findPath(from,to){
+  const navigation=terrain?createChapter5Navigation(g):{contains,findPath(from,to){
     const path=physics.nav.findPath(from,to)
     return path?.length&&path.at(-1).distanceTo(to)<.05?{path:Array.from(path,p=>p.clone())}:null
   },snapshot:()=>({}),dispose(){}}
@@ -170,5 +171,27 @@ test('CH5 third-party hits cannot hijack a committed attack or reset its cadence
     }
     assert.equal(shooter.hp,76);assert.equal(f.infected.actor.hp,180)
     assert.equal(f.snapshot().burstRemaining,0);assert.equal(f.snapshot().shots,4);assert.equal(f.g.player.health,1000)
+  }finally{f.dispose()}
+})
+
+test('CH5 clearance investigates the far side of the south stack after a single corner clue',async()=>{
+  const {nativeChapter5Fixture}=await import('./campaign-ch5-warehouse.check.mjs')
+  const f=fixture(nativeChapter5Fixture().g.physics)
+  try{
+    const actor=f.soldiers.members[0].target.actor
+    f.infected.actor.pos.set(-40,0,40)
+    actor.pos.set(-30,0,22)
+    f.g.player.pos.set(-37.36,0,27.36);f.g.player.eye.set(-37.36,1.65,27.36)
+    f.tick()
+    f.combat.noise(f.g.player,f.g.player.eye)
+    f.tick()
+    assert.deepEqual(json(f.snapshot().lastKnown),[-37.36,0,27.36])
+    let turn=false
+    for(let i=0;i<550;i++){
+      f.tick()
+      if(actor.pos.x>-25)turn=true
+      if(actor.pos.z>26.25)break
+    }
+    assert.ok(turn&&actor.pos.z>26.25,JSON.stringify([actor.pos.toArray(),f.snapshot().state,f.soldiers.snapshot().stats]))
   }finally{f.dispose()}
 })

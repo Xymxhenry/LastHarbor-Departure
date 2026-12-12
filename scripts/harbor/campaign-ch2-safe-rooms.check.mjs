@@ -24,8 +24,12 @@ function fixture(){
   const environment=build(native),listeners=new Map(),events={on(k,f){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(f)},off(k,f){listeners.get(k)?.delete(f)},emit(k,e){for(const f of listeners.get(k)||[])f(e)}}
   let key=false,pressed=false,allowed=true
   const slots={pistol:{owned:true,ammo:4,reserve:0},rifle:{owned:true,ammo:7,reserve:0},knife:{owned:true,ammo:1,reserve:0}},calls=[],commits=[]
-  const equipment={capture:()=>json({slots}),addAmmo(id,amount){calls.push({id,amount});const s=slots[id],delta=Math.min(amount,(id==='pistol'?48:160)-s.reserve);s.reserve+=delta;return delta},
-    refill(id){calls.push({id,refill:true});const s=slots[id];if(!s?.owned)return false;const changed=s.ammo!==40||s.reserve!==160;s.ammo=40;s.reserve=160;return changed}}
+  const equipment={capture:()=>json({slots}),
+    refill(id){
+      calls.push({id,refill:true});const s=slots[id];if(!s?.owned)return false
+      const [ammo,reserve]=id==='pistol'?[12,48]:[40,160],changed=s.ammo!==ammo||s.reserve!==reserve
+      Object.assign(s,{ammo,reserve});return changed
+    }}
   const g={...native,events,enemies:{raycast:()=>null},game:{state:'playing',run:{time:0}},time:{frame:1},input:{down:()=>key,pressed:()=>pressed},hud:{setPrompt(){},message(){}},
     player:{pos:v(),eye:v(),vel:v(),forward:v(0,0,-1),health:83,alive:true,enabled:true,onGround:true,crouching:false,damage(n){this.health-=n}}}
   const safe=installChapter2SafeRooms(g,{equipment,canInteract:()=>allowed,onCheckpoint:event=>commits.push({event,state:json(safe.capture()),equipment:equipment.capture(),health:g.player.health})})
@@ -129,6 +133,7 @@ test('native yard traversal reaches Berth 6 with all, no, only A, or only B visi
           activate(center(back))
           reach(offset(0),true)
           assert.equal(f.safe.isSafe(f.g.player.pos),true)
+          f.slots.pistol.ammo=2 // Spend rounds between visits, otherwise a full kit preserves the pickup.
           activate(v(...f.safe.snapshot().rooms[i].station))
           reach(offset(.8),true)
           activate(center(front))
@@ -344,10 +349,11 @@ test('normal E controls slide doors, guard a crouched player in the opening and 
   }finally{f.cleanup()}
 })
 
-test('safe entry requires supported actual feet; all three supplies refill owned rifles before the checkpoint callback',()=>{
+test('safe entry requires supported actual feet; all three supplies fill both carried magazines and reserves before the checkpoint callback',()=>{
   const f=fixture()
   try{
     for(const [index,zone] of CH2_SAFE_ZONES.entries()){
+      Object.assign(f.slots.pistol,{ammo:[0,4,12][index],reserve:[0,48,3][index]})
       f.slots.rifle.ammo=7;f.slots.rifle.reserve=3
       f.place(v(zone.x,.172,zone.z));f.g.player.vel.x=1;f.g.player.onGround=false;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
       f.g.player.vel.set(0,0,0);f.g.player.onGround=false;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,false)
@@ -355,10 +361,10 @@ test('safe entry requires supported actual feet; all three supplies refill owned
       f.place(v(zone.x,.172,zone.z));f.g.player.vel.x=1;f.tick(0);assert.equal(f.safe.capture().rooms[index].entered,true,'a moving player with supported feet has visited')
       const station=v(...f.safe.snapshot().rooms[index].station);f.place(v(zone.x,.172,zone.z),{facing:station})
       assert.equal(f.press(),true);assert.equal(f.press(),false)
-      const expected=[12,30,42][index];assert.equal(f.slots.pistol.reserve,expected)
-      assert.equal(f.slots.pistol.ammo,4);assert.deepEqual(f.slots.rifle,{owned:true,ammo:40,reserve:160},zone.id);assert.equal(f.g.player.health,83)
+      const expected={owned:true,ammo:12,reserve:48}
+      assert.deepEqual(f.slots.pistol,expected);assert.deepEqual(f.slots.rifle,{owned:true,ammo:40,reserve:160},zone.id);assert.equal(f.g.player.health,83)
       const callback=f.commits.at(-1)
-      assert.deepEqual(callback.event,{kind:'ammo',id:zone.id});assert.equal(callback.state.rooms[index].consumed,true);assert.equal(callback.equipment.slots.pistol.reserve,expected)
+      assert.deepEqual(callback.event,{kind:'ammo',id:zone.id});assert.equal(callback.state.rooms[index].consumed,true);assert.deepEqual(callback.equipment.slots.pistol,expected)
       assert.deepEqual(callback.equipment.slots.rifle,{owned:true,ammo:40,reserve:160})
       assert.equal(f.safe.snapshot().rooms[index].pickupVisible,false)
       const saved=json(f.safe.capture()),before=json(f.slots),calls=f.calls.length,commits=f.commits.length
@@ -367,7 +373,7 @@ test('safe entry requires supported actual feet; all three supplies refill owned
     }
     assert.equal(f.slots.rifle.reserve,160)
     for(const reserve of [45,48]){
-      f.safe.reset();f.slots.pistol.reserve=reserve;Object.assign(f.slots.rifle,{owned:false,ammo:7,reserve:20})
+      f.safe.reset();f.slots.pistol.ammo=1;f.slots.pistol.reserve=reserve;Object.assign(f.slots.rifle,{owned:false,ammo:7,reserve:20})
       const z=CH2_SAFE_ZONES[2];f.place(v(z.x,.172,z.z));f.tick(0);f.place(f.g.player.pos,{facing:v(...f.safe.snapshot().rooms[2].station)})
       assert.equal(f.press(),true);assert.equal(f.slots.pistol.reserve,48);assert.deepEqual(f.slots.rifle,{owned:false,ammo:7,reserve:20});assert.equal(f.safe.capture().rooms[2].consumed,true)
     }
@@ -376,6 +382,10 @@ test('safe entry requires supported actual feet; all three supplies refill owned
       const z=CH2_SAFE_ZONES[2];f.place(v(z.x,.172,z.z));f.tick(0);f.place(f.g.player.pos,{facing:v(...f.safe.snapshot().rooms[2].station)})
       assert.equal(f.press(),true);assert.equal(f.slots.rifle.reserve,160);assert.equal(f.slots.rifle.ammo,40)
     }
+    f.safe.reset()
+    const full=CH2_SAFE_ZONES[0];f.place(v(full.x,.172,full.z));f.tick(0);f.place(f.g.player.pos,{facing:v(...f.safe.snapshot().rooms[0].station)})
+    assert.equal(f.press(),true);assert.equal(f.safe.capture().rooms[0].consumed,false)
+    f.slots.pistol.ammo=0;assert.equal(f.press(),true);assert.equal(f.slots.pistol.ammo,12)
     f.safe.reset();f.slots.pistol.owned=f.slots.rifle.owned=false;const z=CH2_SAFE_ZONES[0];f.place(v(z.x,.172,z.z));f.tick(0);f.place(f.g.player.pos,{facing:v(...f.safe.snapshot().rooms[0].station)});const count=f.calls.length
     assert.equal(f.press(),true);assert.equal(f.calls.length,count);assert.equal(f.slots.pistol.owned,false)
   }finally{f.cleanup()}

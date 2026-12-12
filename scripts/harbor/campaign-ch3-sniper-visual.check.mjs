@@ -93,6 +93,20 @@ test('real Aim/Fire clips, three yaws and up/down targets keep both palms and ac
   }finally{v.dispose();r.dispose()}
 })
 
+test('losing contact holds both the last horizontal bearing and vertical angle',async()=>{
+  const r=await resources(),v=createSniperVisual({THREE:T},r)
+  try{
+    v.root.position.set(-28,5.36,-127);v.aimAt(new T.Vector3(-52,1.35,-132))
+    const yaw=v.root.rotation.y,pitch=v.snapshot().aim.pitch
+    assert.ok(Math.abs(pitch)>.1)
+    for(let i=0;i<35;i++){
+      v.watch(yaw);v.update(.25)
+      assert.equal(v.root.rotation.y,yaw);assert.equal(v.snapshot().aim.pitch,pitch)
+    }
+    v.reset();assert.equal(v.snapshot().aim.pitch,0)
+  }finally{v.dispose();r.dispose()}
+})
+
 test('repeat role dispatch, paused evaluation, reset and surviving damage and terminal death use one mixer',async()=>{
   const r=await resources(),v=createSniperVisual({THREE:T},r),listeners=new Map()
   const events={on(n,f){if(!listeners.has(n))listeners.set(n,new Set());listeners.get(n).add(f)},off(n,f){listeners.get(n)?.delete(f)},emit(n,e){for(const f of listeners.get(n)||[])f(e)}}

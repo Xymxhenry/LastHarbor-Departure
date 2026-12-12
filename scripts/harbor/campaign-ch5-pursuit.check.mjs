@@ -39,7 +39,7 @@ function fixture(start,end,yaw) {
   }
   const summary=()=>JSON.stringify([enemy.pos.toArray(),player.pos.toArray(),slot.snapshot().targetId,
     slot.snapshot().ai.state,slot.snapshot().ai.navigation,slot.snapshot().ai.events.slice(-4)])
-  return {world,player,slot,enemy,navigation,tick,walk,steps,summary,
+  return {world,player,slot,enemy,navigation,combat,tick,walk,steps,summary,
     close(){slot.dispose();combat.dispose();navigation.dispose()}}
 }
 
@@ -113,4 +113,96 @@ test('CH5 the ground below the bridge is a different destination from its roof',
     assert.ok(f.steps.some(p=>p[0]< -2.5),f.summary())
     assert.ok(f.steps.some(p=>p[1]>2.5),f.summary())
   }finally{f.close()}
+})
+
+test('CH5 a single clue in the south-west corner lasts through the long detour behind a container',()=>{
+  const f=fixture(v(-30,0,22),v(-37.36,0,27.36),0)
+  try{
+    f.combat.noise(f.player,f.player.eye)
+    f.tick(10)
+    assert.equal(f.slot.snapshot().targetId,'player',f.summary())
+    f.tick(380)
+    assert.ok(f.steps.some(([x])=>x>-25),'must round the stack')
+    assert.ok(f.enemy.pos.z>26.2&&f.enemy.pos.x< -35,f.summary())
+    assert.ok(f.player.health<100,f.summary())
+  }finally{f.close()}
+})
+
+test('CH5 a hidden player leaving the corner does not move the saved destination',()=>{
+  const f=fixture(v(-30,0,22),v(-37.36,0,27.36),0)
+  try{
+    f.combat.noise(f.player,f.player.eye)
+    f.tick(25)
+    assert.equal(f.combat.observationFor(f.enemy).visible,false)
+    f.player.pos.set(18,0,16)
+    f.tick(100)
+    const last=f.combat.observationFor(f.enemy)
+    assert.equal(last?.visible,false,f.summary())
+    assert.equal(last.position.x,-37.36)
+    assert.equal(last.position.z,27.36)
+    f.tick(320)
+    assert.ok(f.steps.some(([x,,z])=>x< -36.5&&z>26),f.summary())
+    assert.equal(f.slot.snapshot().targetId,null,f.summary())
+    assert.equal(f.player.health,100)
+  }finally{f.close()}
+})
+
+test('CH5 a player tight against the north and west fences remains a valid target',()=>{
+  const f=fixture(v(-36,0,-20),v(-37.36,0,-29.36),0)
+  try{
+    f.combat.noise(f.player,f.player.eye)
+    f.tick(250)
+    assert.ok(f.enemy.pos.z< -27.6&&f.player.health<100,f.summary())
+  }finally{f.close()}
+})
+
+test('CH5 native hound rounds the real south cargo row to investigate a corner instead of pushing through',async()=>{
+  const {robotFixture}=await import('./campaign-ch5-native-adapters.check.mjs')
+  const f=await robotFixture({terrain:g.physics})
+  try{
+    const player=f.g.player,dog=f.g.enemies.spawn('hound',f.v(-30,0,22),{yaw:0})
+    f.bridge.register(dog)
+    player.pos.set(-37.36,0,27.36);player.eye.set(-37.36,1.62,27.36)
+    f.tick()
+    assert.equal(dog.los,false)
+    f.combat.noise(player,player.eye)
+    let around=false
+    for(let i=0;i<180&&!dog.los;i++){
+      const from=dog.pos.clone()
+      f.tick()
+      if(dog.pos.x>-24.6)around=true
+      assert.ok(f.g.enemies.debug.ctx.chapter5.ground(dog).clearLine(from,dog.pos))
+    }
+    assert.ok(around&&dog.pos.z>25&&dog.los,JSON.stringify([dog.pos.toArray(),dog.mode]))
+  }finally{f.dispose()}
+})
+
+test('CH5 both body widths use the entire walkable perimeter, including the tight west gaps',()=>{
+  const n=createChapter5Navigation(g)
+  for(const [from,count,edge] of [
+    [v(-36,0,-20),67,i=>v(i-37,0,-29.36)],
+    [v(-25,0,22),67,i=>v(i-37,0,27.36)],
+    [v(-30,0,-2),57,i=>v(-37.36,0,i-29)],
+    [v(18,0,16),57,i=>v(29.68,0,i-29)],
+  ]){
+    let tested=0
+    for(let i=0;i<count;i++){
+      const target=edge(i),q=target.clone()
+      const result=g.physics.moveCapsule(q,v(0,-.1,0),.05,.32,1.8,true)
+      if(!result.onGround||Math.hypot(q.x-target.x,q.z-target.z)>.001||q.y>.4)continue
+      tested++
+      assert.ok(inChapter5(q))
+      for(const agent of [n.ground,n.hound]){
+        const path=agent.findPath(from,q)
+        assert.ok(path?.length,target.toArray().join(','))
+        let prev=from
+        for(const step of path){assert.ok(agent.clearLine(prev,step));prev=step}
+        if(agent.isWalkable(q.x,q.z))assert.ok(prev.distanceTo(q)<.01)
+      }
+    }
+    assert.ok(tested>=50)
+  }
+  assert.equal(n.findPath(v(-30,0,-2),v(30.2,0,5)),null)
+  assert.equal(n.findPath(v(-30,0,-2),v(-38.6,0,-12)),null)
+  assert.equal(n.findPath(v(-30,0,-2),v(-30,0,-30.1)),null)
 })
