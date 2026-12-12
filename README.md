@@ -122,6 +122,8 @@ Maintainers: see [Deployment](docs/DEPLOYMENT.md) for branch preparation, GitHub
 
 Weapons must be picked up separately. Follow the on-screen confirmation prompt for briefings and dialogue.
 
+On software renderers, skipping a briefing before the first frame is ready can show a prompt to capture the mouse. Click the scene once to regain mouse look. Press M for the map and Esc to return to play.
+
 ## Development and verification
 
 Run `npm ci`, `npm run build`, `npm test` and `npm run test:release`. For browser checks, leave `npm start` running in another terminal and run `npm run test:browser` with Chrome installed. Use `npm run benchmark` for the repeatable Chapter 1 sample.

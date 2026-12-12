@@ -4,6 +4,12 @@
 
 Open Settings from the title or pause menu. Press **F3** for the live panel. Play a scene, pause and choose **Export local report** under Advanced graphics. Reports stay on the device. Review the GPU name and error messages before sharing them.
 
+## 首次绘制与鼠标捕获 / First draw and mouse capture
+
+检测到 SwiftShader 等软件渲染器时，如果在新章节第一帧提交之前结束报幕，游戏会保留原生的点击捕获操作。看到提示后点击画面一次即可，首次点击会被输入系统消费。使用不提供鼠标捕获接口的浏览器时，保留原生的鼠标移动和边缘转向。显卡加速模式保持原来的捕获时机。若在此场景出现卡顿，请同时记录 F3 的 Renderer、资源计数和任务管理器里浏览器各进程的内存。
+
+On a software renderer, dismissing the briefing before a new scene draws may leave mouse capture to the first click. Click once in the scene to resume mouse look. Browsers without pointer lock keep the original edge-turn controls. The hardware-accelerated path keeps the usual timing.
+
 ## 预设 / Presets
 
 | 指标 / Setting | Low | Medium | High |

@@ -122,6 +122,8 @@ GitHub Pages 项目路径备用包使用 `npm run build:pages:project` 构建，
 
 各武器需要分别拾取。报幕和对白的确认方式以画面提示为准。
 
+软件渲染下，如果在新章节第一帧绘制完成前跳过简报，游戏可能会提示点击画面捕获鼠标。首次点击用于恢复视角控制。按 M 打开地图后，按 Esc 返回游戏。
+
 ## 开发与验证
 
 依次运行 `npm ci`、`npm run build`、`npm test` 和 `npm run test:release`。安装 Chrome 后，在另一终端保持 `npm start` 运行，再执行 `npm run test:browser`。用 `npm run benchmark` 采集第一章固定场景的性能样本。
