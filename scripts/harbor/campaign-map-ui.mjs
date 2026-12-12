@@ -4,8 +4,8 @@ const styles=`
 [data-harbor-map], [data-harbor-map] * {box-sizing:border-box}
 [data-harbor-map][hidden], [data-harbor-map] [hidden],
 [data-harbor-map-open] .menu, [data-harbor-map-open] [data-harbor-toolbar] {display:none!important}
-.lh-mini {margin:0;position:absolute;top:16px;right:var(--gr);width:clamp(134px,22vh,194px);background:#0c161beb;border:1px solid #b5cbcb63;box-shadow:0 4px 20px #0005;pointer-events:none}
-.lh-mini canvas {display:block;width:100%;aspect-ratio:1.2;height:auto;opacity:.93}
+.lh-mini {margin:0;position:absolute;top:16px;right:var(--gr);width:clamp(134px,22vh,194px);background:#0d1d23ee;border:1px solid #b5cbcb63;box-shadow:0 4px 20px #0005;pointer-events:none}
+.lh-mini canvas {display:block;width:100%;aspect-ratio:1.2;height:auto;opacity:.98}
 .lh-mini figcaption {font:600 11px/22px var(--f-mono);display:flex;justify-content:space-between;padding:0 7px;color:#f6f4ee;gap:8px;border-top:1px solid #b5cbcb44}
 .lh-mini b {color:var(--signal);font-weight:600;flex-shrink:0}
 .lh-mini span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -15,7 +15,6 @@ const styles=`
 .lh-bearing i {display:block;position:absolute;left:-6px;top:-6px;width:12px;height:12px;border:2px solid var(--signal);transform:rotate(45deg);box-shadow:0 0 3px #000;background:#15171670}
 .lh-bearing i.edge {background:var(--signal);border:none;clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%);transform:rotate(var(--angle))}
 .lh-bearing span {position:absolute;width:92px;left:-46px;top:11px;text-align:center;font:600 12px/1 var(--f-mono)}
-.lh-route-note {position:absolute;top:12%;left:50%;transform:translateX(-50%);margin:0;max-width:min(48vw,550px);text-align:center;padding:6px 12px;color:var(--bone);border-left:2px solid var(--signal);background:#0b0d0fcf;font:600 14px/1.4 var(--f-label);pointer-events:none}
 .lh-map {margin:0;padding:clamp(14px,3vw,52px);width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;background:radial-gradient(ellipse at 48% 40%,#12222ae6,#0b0f12fa);color:var(--bone);border:none;font:15px/1.5 var(--f-label);user-select:none;outline:none}
 .lh-map::backdrop {background:#0b0d0fc9}
 .lh-map[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px}
@@ -29,11 +28,11 @@ const styles=`
 .lh-map canvas {display:block;cursor:grab;width:100%;height:100%;min-width:0;min-height:0;touch-action:none;outline-offset:-3px}
 .lh-map canvas:active {cursor:grabbing}
 .lh-map canvas:focus {outline:1px solid #586f77;outline-offset:-1px}
-.lh-map aside {background:#10191dd9;overflow:auto;padding:clamp(14px,2vw,30px);border-left:1px solid #afc1c655}
+.lh-map aside {background:linear-gradient(145deg,#192b30,#0d191e 65%);overflow:auto;padding:clamp(14px,2vw,30px);border-left:1px solid #afc1c655}
 .lh-map h2,.lh-map h3,.lh-map p {margin:0}
 .lh-map h2 {font:700 clamp(20px,2vw,28px)/1.24 var(--f-display);margin:6px 0 10px;color:var(--signal)}
 .lh-map h3 {font:600 12px/1.45 var(--f-label);color:#aec1c6;text-transform:uppercase;letter-spacing:.13em}
-.lh-map .lh-stat {margin:12px 0;color:#b8d4d9;font:13px/1.5 var(--f-mono)}
+.lh-map .lh-stat {margin:16px 0;color:#f3cf9d;border-left:2px solid var(--signal);padding:4px 10px;background:#ffbd570b;font:13px/1.5 var(--f-mono)}
 .lh-map .lh-items {border-top:1px solid #a1b9be40;padding-top:18px;margin-top:20px}
 .lh-map ul {list-style:none;padding:0;margin:8px 0 0;color:#d2d9d8;font-size:14px}
 .lh-map li+li {margin-top:5px}
@@ -46,7 +45,7 @@ const styles=`
 .lh-map [data-kind=supply]{color:#89ccff}
 @media(max-width:900px),(max-height:620px) {
   .lh-map {padding:12px;font-size:14px}.lh-map[open]{gap:8px}.lh-map nav{gap:4px}.lh-map button{padding:6px 9px}
-  .lh-map aside{padding:12px}.lh-map footer{font-size:12px}.lh-route-note{top:25%}
+  .lh-map aside{padding:12px}.lh-map footer{font-size:12px}
 }
 @media(max-width:650px) {
   .lh-map section{grid-template-columns:1fr;grid-template-rows:minmax(0,2fr) minmax(0,1fr)}
@@ -70,7 +69,6 @@ export function createMapUI(g) {
   const caption=element('figcaption','',mini)
   const region=element('span','',caption),key=element('b','',caption)
   const bearing=element('div','lh-bearing',hud),arrow=element('i','',bearing),range=element('span','',bearing)
-  const note=element('p','lh-route-note',hud);note.setAttribute('aria-live','polite');note.hidden=true
   const panel=element('dialog','lh-map',doc.body);panel.dataset.harborMap=''
   const header=element('header','',panel),heading=element('strong','',header)
   const nav=element('nav','',header)
@@ -104,7 +102,7 @@ export function createMapUI(g) {
     legend.replaceChildren()
     for(const [kind,zh,en] of [['player','当前位置','You'],['objective','目标','Objective'],['facility','设施','Facility'],['supply','补给','Supply'],['shelter','避难','Shelter'],['fog','未探索','Unexplored']])entry(legend,'span',kind,t(zh,en))
   }
-  function log({language,chapter,location,objective,landmarks,completed,status,routeLength,straight}) {
+  function log({language,chapter,location,objective,landmarks,completed,straight}) {
     const t=(zh,en)=>mapText([zh,en],language)
     localize(language)
     heading.textContent=chapter+'   /   '+location.name
@@ -121,14 +119,7 @@ export function createMapUI(g) {
       element('h2','',aside).textContent=objective.title
       element('p','',aside).textContent=objective.detail
       if(objective.target){
-        const pathMessage={
-          route:t('路线约 ','Route ≈ ')+Math.ceil(routeLength)+' m',
-          searching:t('正在查找路线…','Plotting route…'),
-          elevated:t('回到地面以查看路线','Return to ground level to plot a route.'),
-          shelter:t('按 E 开门，按住 Ctrl 蹲行离开岗亭。','Press E to open the door. Hold Ctrl to crouch through.'),
-          unavailable:t('未找到站立通路 · 请检查门禁','No standing route. Check access and doors.'),
-        }[status]
-        element('p','lh-stat',aside).textContent=pathMessage+'  /  '+t('直线 ','Direct ')+Math.round(straight)+' m'
+        element('p','lh-stat',aside).textContent=t('直线距离 ','Direct distance ')+Math.round(straight)+' m'
       }
       if(objective.subtasks)list(t('所需装备','Required gear'),objective.subtasks.map(item=>({...item,kind:item.done?'done':'next'})))
     }
@@ -137,6 +128,6 @@ export function createMapUI(g) {
     list(t('本章已完成','Completed this chapter'),completed.map(item=>({...item,kind:'done'})).reverse())
     aside.scrollTop=0
   }
-  return {hud,mini,preview,region,bearing,arrow,range,note,panel,canvas,aside,minus,plus,reset,exit,log,localize,
+  return {hud,mini,preview,region,bearing,arrow,range,panel,canvas,aside,minus,plus,reset,exit,log,localize,
     dispose(){panel.remove();hud.remove();style.remove()}}
 }

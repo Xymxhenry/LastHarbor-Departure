@@ -1,6 +1,6 @@
 import { M1_WORLD } from './campaign-layout.mjs'
-import { mapText, mapRegion, objectiveLog, optionalLandmarks, readMapFacts } from './campaign-objectives.mjs'
-import { distance, clamp, createMapRouter, mapView } from './campaign-map-routing.mjs'
+import { mapRegion, objectiveLog, optionalLandmarks, readMapFacts } from './campaign-objectives.mjs'
+import { distance, clamp, mapView } from './campaign-map-routing.mjs'
 import { createMapChart } from './campaign-map-chart.mjs'
 import { createMapUI } from './campaign-map-ui.mjs'
 
@@ -17,35 +17,14 @@ export function mapPermitted(g) {
 export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
   if(instances.has(g))return instances.get(g)
   const ui=createMapUI(g),doc=ui.panel.ownerDocument,win=doc.defaultView
-  const chart=createMapChart(doc,g.physics.boxes),router=createMapRouter(g)
+  const chart=createMapChart(doc,g.physics.boxes)
   const seen=new Set(),projected=new g.THREE.Vector3()
   const abort=new AbortController(),listen=(node,type,fn,options={})=>node.addEventListener(type,fn,{...options,signal:abort.signal})
   let opened=false,disposed=false,relock=false,view=null,pan=null,center={x:0,z:0},scale=5
-  let nextData=0,nextMini=0,nextMarker=0,lastObjective=null,lastProgress=0,best=Infinity,noteUntil=0
+  let nextData=0,nextMini=0,nextMarker=0
   let lastX=null,lastY=null
-  const t=(zh,en)=>mapText([zh,en],getSettings().language)
-  function showNote(value,seconds){
-    text(ui.note,value);hide(ui.note,false);noteUntil=g.game.run.time+seconds
-  }
-  function statusHints(settings) {
-    const now=g.game.run.time,{objective,straight,routeLength,status}=view
-    const metric=status==='route'?routeLength:straight
-    if(now>=noteUntil||settings.navigation==='immersive'||!settings.tips)hide(ui.note,true)
-    if(lastObjective!==objective?.id){
-      if(lastObjective&&objective&&settings.tips&&settings.navigation!=='immersive')
-        showNote(t('目标更新 · ','Objective updated · ')+objective.title,3.5)
-      lastObjective=objective?.id;lastProgress=now;best=metric
-    }
-    if(metric<best-3){best=metric;lastProgress=now}
-    if(objective?.target&&settings.tips&&settings.navigation!=='immersive'&&now-lastProgress>75){
-      const hint=status==='shelter'?t('按 E 开门，按住 Ctrl 蹲行离开。','Open the door with E and crouch with Ctrl to leave.'):
-        status==='route'&&straight>3?t('按 M 查看路线与任务记录。','Press M for your route and objective log.'):objective.detail
-      showNote(hint,6);lastProgress=now
-    }
-  }
-  function read(full=false){
+  function read(){
     const player=g.player.pos,settings=getSettings(),language=settings.language
-    if(view&&view.language!==language)hide(ui.note,true)
     const facts=readMapFacts(g,campaign),chapter=facts.chapter.currentChapter
     const location=mapRegion(player,chapter,language)
     const {current:objective,completed}=objectiveLog(facts,player,language)
@@ -58,20 +37,10 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
     }
     landmarks.sort((a,b)=>a.distance-b.distance)
     const areas=Math.max(number(chapter),number(location.area))
-    const maxSector=Math.max(areas,['ch1.leave','ch2.berth6','ch3.corridor','ch4.berth7'].includes(objective?.id)?number(chapter)+1:areas)
     chart.reveal(player,areas)
-    // While navigating, only step the field at the data refresh cadence.
-    // A deliberate map open can finish the bounded grid during native pause.
-    const result=!full&&settings.navigation==='immersive'?{status:'hidden',points:[]}:
-      router.path(player,objective,maxSector,full?Infinity:8192)
-    const {points}=result
-    const status=location.id.startsWith('ch2.safe.')&&result.status==='unavailable'?'shelter':result.status
-    const routeLength=points.reduce((sum,p,i)=>i?sum+distance(p,points[i-1]):0,0)
-    if(objective)objective.reachability=status
-    view={language,chapter,location,objective,completed,straight,routeLength,status,landmarks,points}
+    view={language,chapter,location,objective,completed,straight,landmarks}
     ui.localize(language)
     text(ui.region,location.name)
-    if(!full)statusHints(settings)
   }
   function drawFull(){
     if(!opened)return
@@ -99,13 +68,8 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
     const hidden=!target||settings.navigation==='immersive'||g.player.ads>.5||distance(player,target)<1.7
     hide(ui.bearing,hidden)
     if(hidden)return
-    let aim=target
-    if(settings.navigation==='assisted'){
-      // A short look-ahead along the actual polyline, never an unverified
-      // movement command. Distances always refer to the final objective.
-      const turn=view.points.find(p=>distance(p,player)>3)
-      if(turn&&distance(turn,target)>3)aim=turn
-    }
+    const aim=target
+    hide(ui.range,settings.navigation!=='assisted')
     g.camera.updateMatrixWorld()
     projected.set(aim.x,aim.y||1.25,aim.z).project(g.camera)
     let x=projected.x,y=-projected.y
@@ -125,7 +89,7 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
     const left=Math.round(5000+x*5000),top=Math.round(5000+y*5000)
     if(left!==lastX){ui.bearing.style.left=left/100+'%';lastX=left}
     if(top!==lastY){ui.bearing.style.top=top/100+'%';lastY=top}
-    text(ui.range,(aim!==target?'↳ ':'')+Math.round(view.straight)+' m')
+    text(ui.range,Math.round(view.straight)+' m')
   }
   function update(){
     if(disposed||opened||!mapPermitted(g)){hide(ui.hud,true);return}
@@ -155,7 +119,7 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
     opened=true;hide(ui.hud,true);doc.documentElement.setAttribute('data-harbor-map-open','')
     g.game.pause();flush()
     try{
-      read(true);ui.log(view)
+      read();ui.log(view)
       ui.panel.showModal();ui.canvas.focus({preventScroll:true});fit()
     }catch(error){
       // Leave the normal pause menu accessible if a browser fails to create
@@ -184,7 +148,7 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
     if(opened&&state!=='paused')dismiss()
     if(state!=='playing')hide(ui.hud,true)
     if(state==='intro'||state==='title'||state==='playing'&&prev!=='paused'){
-      seen.clear();chart.reset();view=null;lastObjective=null;hide(ui.note,true)
+      seen.clear();chart.reset();view=null
     }
     nextData=nextMini=nextMarker=0
   }
@@ -247,7 +211,7 @@ export function installCampaignMap(g,campaign,{getSettings,setSettings}) {
   g.hud.update=hudUpdate
   const api={open,close,isOpen:()=>opened,
     snapshot:()=>structuredClone({open:opened,chapter:view?.chapter,area:view?.location.id,objective:view?.objective,
-      route:view?.status,points:view?.points,discovered:[...seen],navigation:router.stats(),center,scale}),
+      discovered:[...seen],straight:view?.straight,center,scale}),
     dispose(){
       if(disposed)return
       disposed=true

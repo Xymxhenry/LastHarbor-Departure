@@ -463,6 +463,7 @@ test('M2 preserves every paragraph of all twelve supplied pages and the exact ar
   assert.equal(f.g.game.state, 'playing')
   assert.equal(f.g.input.gameplay, true)
   assert.equal(f.g.player.enabled, true)
+  assert.ok(f.counters.messages.every(message=>!message.value?.includes('安保检查站')),'the campaign objective is already on screen')
   assert.equal(f.narrative.snapshot().controlsHeld, false)
   assert.deepEqual([f.counters.resets, f.counters.weaponResets, f.counters.clears], before)
 })

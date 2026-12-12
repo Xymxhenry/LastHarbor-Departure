@@ -13,7 +13,7 @@ export function mapView(center,scale,width,height) {
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 export const isBarrier=box=>!box.bulletOnly&&box.max.y>.42&&box.min.y<1.8
-export const isDoor=box=>/^(ch2\.safe\.[abc]\.(south|north|east|west)|ch3-repair-door|campaign-ch1-maintenance-gate|campaign-ch4-asset:security-gate|campaign-ch5-warehouse-(south|east)|harbor-moving-gate)$/.test(box.tag)
+export const isDoor=box=>/^(ch2\.safe\.[abc]\.(south|north|east|west)(?::[ab])?|ch3-repair-door|campaign-ch1-maintenance-gate|campaign-ch4-asset:security-gate|campaign-ch5-warehouse-(south|east)|harbor-moving-gate)$/.test(box.tag)
 
 // Rasterize the authored polygons into chapter numbers once. In particular,
 // the missing corner of the L-shaped control corridor must not be traversable.

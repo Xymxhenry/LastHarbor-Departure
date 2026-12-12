@@ -51,7 +51,7 @@ function walk(g,from,to,height,speed=2){
 test('six actual apertures: closed/moving/open meshes, rays, native nav and both native capsule heights agree; crouch returns both ways',()=>{
   const f=fixture()
   try{
-    assert.equal(dimensions.openBottom,1.55);assert.ok(.172+1.15<1.55);assert.ok(1.8>1.55)
+    assert.ok(dimensions.width/2>1.2)
     for(const zone of CH2_SAFE_ZONES)for(const entrance of zone.entrances){
       const c=center(entrance),outside=v(entrance.outside.x,.172,entrance.outside.z),inside=v(entrance.inside.x,.172,entrance.inside.z)
       const direction=inside.clone().sub(outside).setY(0).normalize(),start=c.clone().addScaledVector(direction,-.8).setY(.172),end=c.clone().addScaledVector(direction,.8).setY(.172)
@@ -59,29 +59,34 @@ test('six actual apertures: closed/moving/open meshes, rays, native nav and both
         f.stateDoor(entrance.id,progress,1)
         const door=f.safe.snapshot().rooms.flatMap(r=>r.doors).find(d=>d.id===entrance.id),panel=f.g.scene.getObjectByName(entrance.id)
         panel.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(panel)
-        assert.ok(bounds.min.distanceTo(v(...door.min))<1e-6);assert.ok(bounds.max.distanceTo(v(...door.max))<1e-6)
-        const blocked=walk(f.g,start,end,1.8)
-        assert.ok(blocked.pos.distanceTo(end)>.5,`${entrance.id}/${progress}: infected crossed`)
-        assert.ok(blocked.hitWall)
-        evidence.geometry.push({id:entrance.id,progress,bottom:door.min[1],standingBlocked:blocked.pos.toArray(),nativeNavClear:f.g.physics.nav.clearLine(start,end),meshMin:bounds.min.toArray(),meshMax:bounds.max.toArray()})
+        assert.equal(door.panels.length,2)
+        const axis=zone.yaw?'x':'z',idx=axis==='x'?0:2
+        const [a,b]=door.panels.slice().sort((a,b)=>a.min[idx]-b.min[idx])
+        assert.ok(Math.abs(bounds.min[axis]-a.min[idx])<1e-6)
+        assert.ok(Math.abs(bounds.max[axis]-b.max[idx])<1e-6)
+        assert.ok(Math.abs(b.min[idx]-a.max[idx]-progress*dimensions.width/2)<1e-6)
+        assert.deepEqual(f.safe.savedDoorBounds(door).map(([tag,b])=>({tag,min:b.min.toArray(),max:b.max.toArray()})),door.panels)
+        const standing=walk(f.g,start,end,1.8)
         assert.equal(f.safe.allowsEnemySegment(start,end),false)
-        const lowA=start.clone().setY(.8),lowB=end.clone().setY(.8),highA=start.clone().setY(2),highB=end.clone().setY(2)
-        assert.equal(f.g.physics.lineOfSight(highA,highB),false)
-        assert.equal(f.g.physics.lineOfSight(lowA,lowB),door.min[1]>.8)
-        const rayDirection=highB.clone().sub(highA).normalize(),hits=new T.Raycaster(highA,rayDirection,0,highA.distanceTo(highB)).intersectObject(panel)
-        assert.ok(hits.length,`${entrance.id}: visible shutter missing`)
-        if(progress===0){assert.ok(walk(f.g,start,end,1.15).pos.distanceTo(end)>.5);assert.equal(f.g.physics.nav.clearLine(start,end),false)}
+        for(const y of [.8,1.65]){
+          const lo=start.clone().setY(y),hi=end.clone().setY(y),ray=hi.clone().sub(lo).normalize()
+          assert.equal(f.g.physics.lineOfSight(lo,hi),progress>0)
+          assert.equal(new T.Raycaster(lo,ray,0,lo.distanceTo(hi)).intersectObject(panel,true).length>0,progress===0)
+        }
+        evidence.geometry.push({id:entrance.id,progress,opening:b.min[idx]-a.max[idx]})
+        if(progress===0){
+          assert.ok(standing.hitWall&&standing.pos.distanceTo(end)>.5)
+          assert.ok(walk(f.g,start,end,1.15).pos.distanceTo(end)>.5)
+          assert.equal(f.g.physics.nav.clearLine(start,end),false)
+        }
         if(progress===1){
+          assert.ok(standing.pos.distanceTo(end)<.025)
           assert.equal(f.g.physics.nav.clearLine(start,end),true)
-          const index=f.g.physics.boxes.findIndex(b=>b.tag===entrance.id),handle=f.g.physics.boxes[index]
-          f.g.physics.boxes.splice(index,1);f.g.physics.build()
-          try{assert.ok(walk(f.g,start,end,1.8).pos.distanceTo(end)<.025,`${entrance.id}: removing only actual door must release standing capsule`)}
-          finally{f.g.physics.boxes.splice(index,0,handle);f.g.physics.build()}
           for(const [from,to] of [[outside,inside],[inside,outside]]){
             assert.ok(f.g.physics.nav.findPath(from,to)?.length,`${entrance.id}: native player path missing`)
             const passed=walk(f.g,from,to,1.15)
             assert.ok(Math.hypot(passed.pos.x-to.x,passed.pos.z-to.z)<.025,`${entrance.id}: crouched capsule blocked`)
-            evidence.geometry.push({id:entrance.id,progress,from:from.toArray(),to:to.toArray(),final:passed.pos.toArray(),min:door.min,max:door.max})
+            evidence.geometry.push({id:entrance.id,progress,from:from.toArray(),to:to.toArray(),final:passed.pos.toArray(),panels:door.panels})
           }
         }
       }
@@ -146,7 +151,7 @@ test('native yard traversal reaches Berth 6 with all, no, only A, or only B visi
   }finally{f.cleanup()}
 })
 
-test('closed A/B/C shutters leave legal standing bypasses, including the real Berth 6 crossing',()=>{
+test('closed A/B/C sliding doors leave legal standing bypasses, including the real Berth 6 crossing',()=>{
   const f=fixture()
   try {
     const legs=[
@@ -225,7 +230,7 @@ test('physical safety exits require the capsule to clear the forward door; openi
   }finally{f.cleanup()}
 })
 
-test('native player exits emit the optional visit event even when crouch is released under the shutter',()=>{
+test('native player exits emit the optional visit event even when crouch is released in the doorway',()=>{
   const f=fixture()
   try {
     f.g.camera=new T.PerspectiveCamera();f.g.render=null
@@ -284,7 +289,7 @@ test('staged room cohorts break tracking and physically retreat from each occupi
     // A first visit precedes S2 activation. Dormant trackers must not snap
     // to the player on the first unsheltered frame after restore.
     const initial=CH2_SAFE_ZONES[0]
-    f.place(v(initial.x,dimensions.floor,initial.z));director.syncProtection()
+    f.place(v(initial.x,dimensions.floor,initial.z));director.observePosition(f.g.player.pos);director.syncProtection()
     const entry=director.capture();director.restore(entry)
     assert.deepEqual(entry.activeSections,['ch2.s1'])
     const dormant=director.members.find(m=>m.spawn.sectionId==='ch2.s2'&&m.spawn.omniscientTracking)
@@ -320,7 +325,7 @@ test('staged room cohorts break tracking and physically retreat from each occupi
   }finally{director.dispose();f.cleanup()}
 })
 
-test('normal E controls raise/lower doors, guard a crouched player below the curtain and resume after clearance; motion/pause/restore are exact',()=>{
+test('normal E controls slide doors, guard a crouched player in the opening and resume after clearance; motion/pause/restore are exact',()=>{
   const f=fixture()
   try{
     const zone=CH2_SAFE_ZONES[0],entrance=zone.entrances[0],c=center(entrance),control=c.clone().add(v(.72,.0,-.13)).setY(1.02)
@@ -443,8 +448,7 @@ test('real full36 GLB director breaks pursuit, blocks contacts and preserves she
         evidence.combat.push({id:entrance.id,progress,healthBefore:health,healthAfterOutside:afterOutside,healthAfterInside:f.g.player.health,actor:{id:actor.id,hp:actor.hp,position:actor.pos.toArray()},count:director.members.length})
       }
     }
-    // Optional navigation rejects standing routes through the actual raised
-    // shutter even though native 2D nav permits the crouched player's passage.
+    // Protected navigation excludes infected even when both leaves are open.
     const z=CH2_SAFE_ZONES[0],e=z.entrances[0];f.stateDoor(e.id,1)
     const nav=createChapter2Navigation(f.g,{safeRooms:f.safe}),from=v(e.outside.x,0,e.outside.z),to=v(e.inside.x,.172,e.inside.z)
     assert.equal(nav.findPath(from,to),null)
@@ -459,7 +463,7 @@ test('optional standing planner respects gate state and retains default diagnost
   try{
     f.stateDoor(entrance.id,1)
     assert.ok(plain.findPath(from,to),'unconfigured diagnostic retains native 2D route')
-    assert.equal(protectedNav.findPath(from,to),null,'standing infected cannot follow crouch-only passage')
+    assert.equal(protectedNav.findPath(from,to),null,'protected openings exclude infected')
     assert.equal(f.safe.nearShelter(from),true)
     assert.equal(f.safe.nearShelter(from,0),false)
     assert.equal(f.safe.allowsEnemySegment(to,to),false,'a stationary enemy inside a booth is invalid')

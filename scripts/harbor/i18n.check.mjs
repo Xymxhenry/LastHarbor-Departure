@@ -49,7 +49,7 @@ test('complete chapter headings, paragraph structure, character dialogue, radio 
 
 test('mixed language runtime interpolation covers timers, counts, inventory and controls', () => {
   const examples = [
-    '按住 E · 请求机械守卫护送', '按住 E · 关闭隔离门', '按住 E · 恢复应急供电',
+    '按住 E · 请求机械守卫护送', '按住 E · 关闭岗亭门', '按住 E · 恢复应急供电',
     '已取得港务安保匕首 · 1 主武器 / 2 手枪 / 3 刀 · 左键轻击', 'E — 拾取港务 P12 安保手枪',
     '前往五号仓库深处 · 领取步枪、匕首、手电与弹药补给', '前往五号仓库深处 · 领取匕首',
     '补给恢复中：15s', '弹药补给 · 仓库外侧', '补给恢复中 · 9秒', '弹药补给冷却 · 8秒',

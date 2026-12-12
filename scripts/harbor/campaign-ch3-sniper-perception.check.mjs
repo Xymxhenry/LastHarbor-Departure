@@ -5,7 +5,7 @@ import { nativeChapter3Fixture } from './campaign-ch3.check.mjs'
 import { createSniperPerception } from './campaign-ch3-sniper-perception.mjs'
 import { SNIPER_CONFIG } from './campaign-ch3-sniper-config.mjs'
 
-test('fixed FOV/range rejects rear targets; real head exposure and crouched cover use world rays',async()=>{
+test('current FOV/range rejects unseen targets; real head exposure and crouched cover use world rays',async()=>{
   const {g,T}=await nativeFixture(),position=new T.Vector3(0,0,-10)
   let height=1.8
   g.player={alive:true,enabled:true,captureCampaignCollider:()=>({position:position.clone(),radius:.32,height})}
@@ -38,6 +38,30 @@ test('accepted M3-A0 main lane is observable while its west cargo detour occlude
     for(const [x,z]of [[-56,-176],[-56,-163],[-33.5,-163]]){
       position.set(x,0,z);assert.equal(sight.getVisibleTarget(),null,`west cargo cover ${x},${z}`)
     }
-    position.set(15,0,-140);assert.equal(sight.getVisibleTarget(),null,'no rotation into rear sector')
+    position.set(20,0,-141);assert.equal(sight.getVisibleTarget(),null,'opposite approach outside the starting view')
+    position.set(15,0,-140);assert.equal(sight.getVisibleTarget(),null,'outside the initial sector')
+    sight.scan(3)
+    assert.equal(sight.getVisibleTarget(),null,'an obstructed position on this side remains hidden')
+    position.set(20,0,-141)
+    assert.ok(sight.getVisibleTarget(),'the exposed opposite side becomes visible during a watch sweep')
   }finally{f.dispose()}
+})
+
+test('a full watch sweep covers the initial blind side, respects cover and freezes at dt=0',async()=>{
+  const {g,T}=await nativeFixture()
+  const position=new T.Vector3(0,0,12)
+  g.player={alive:true,enabled:true,captureCampaignCollider:()=>({position:position.clone(),radius:.32,height:1.8})}
+  const sight=createSniperPerception(g,{getEye:()=>new T.Vector3(0,1.7,0),getMuzzle:()=>new T.Vector3(0,1.5,0)},
+    {...SNIPER_CONFIG,yaw:0})
+  assert.equal(sight.getVisibleTarget(),null)
+  for(let i=0;i<30;i++)sight.scan(.1)
+  const facing=sight.snapshot().yaw
+  assert.ok(sight.getVisibleTarget())
+  assert.equal(sight.scan(0),facing)
+  const cover=g.physics.addBox([-2,0,6],[2,3,7],{surface:'metal'})
+  assert.equal(sight.getVisibleTarget(),null)
+  g.physics.removeBox(cover)
+  assert.ok(sight.getVisibleTarget())
+  sight.face(0)
+  assert.equal(sight.getVisibleTarget(),null)
 })

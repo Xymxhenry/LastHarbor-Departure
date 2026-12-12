@@ -26,7 +26,7 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
     allowsSegment:(from,to)=>!safeRooms||safeRooms.allowsSectionSegment(id,from,to)})]):[])
   const members=[],crowd=new Map(),trial=new T.Vector3(),trialVelocity=new T.Vector3(),toward=new T.Vector3()
   let disposed=false,time=0,frame=0,resets=0,finished=false
-  let activeSections=new Set(staged&&enabled?['ch2.s1']:[])
+  let activeSections=new Set()
   enabled=!!enabled
   const memberEnabled=member=>enabled&&!finished&&(!staged||activeSections.has(member.spawn.sectionId))
   const alerts={sent:0,received:0,radius:8,cooldown:4,recipientBudget:2}
@@ -304,31 +304,17 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
   function setEnabled(value) {
     if(disposed)return
     enabled=!!value&&!finished
-    if(staged&&enabled&&!activeSections.size)activeSections.add('ch2.s1')
     syncActivation()
   }
   function activateSection(id) {
     if(!staged||!enabled||finished||disposed||CH2_SECTIONS[activeSections.size]?.id!==id)return false
     activeSections.add(id);syncActivation();return true
   }
-  const sightPost=new T.Vector3()
-  function observePosition(point,eye=null) {
+  function observePosition(point) {
     if(!staged||!enabled||finished||disposed||activeSections.size===CH2_SECTIONS.length)return false
-    let depth=chapter2Depth(point)
-    // A flank can expose a post from the short connector between sections.
-    // Wake the whole next cohort on that real sightline, before the hard
-    // boundary, so a visible actor is always a live target. No look-ahead
-    // through opaque freight or into the closed eastern storage bank.
-    if(eye && depth===activeSections.size && point.x<=CH2_SECTIONS[1].bounds.maxX &&
-       point.z>=CH2_SECTIONS[depth-1].bounds.maxZ && point.z<CH2_SECTIONS[depth].bounds.minZ) {
-      for(const member of members){
-        if(member.spawn.sectionId!==CH2_SECTIONS[depth].id)continue
-        sightPost.copy(member.target.actor.pos);sightPost.y+=1.5
-        if(sightPost.distanceToSquared(eye)<=28*28 && g.physics.lineOfSight(eye,sightPost)){
-          depth++;break
-        }
-      }
-    }
+    // A camera turn, sightline, or time spent at the supply station must
+    // never trigger the next group. Crossing a band is sufficient.
+    const depth=chapter2Depth(point)
     if(depth<=activeSections.size)return false
     for(let i=activeSections.size;i<depth;i++)activeSections.add(CH2_SECTIONS[i].id)
     syncActivation()
@@ -353,7 +339,7 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
     if(!data || data.schemaVersion!==(staged?2:1) || data.sectionId!==sectionId || typeof data.enabled!=='boolean' || !Array.isArray(data.members) || data.members.length!==members.length)invalid()
     if(staged&&(!Array.isArray(data.activeSections)||data.activeSections.length>3||
       data.activeSections.some((id,i)=>id!==CH2_SECTIONS[i].id)||typeof data.finished!=='boolean'||
-      data.finished&&data.enabled||data.enabled&&!data.activeSections.length))invalid()
+      data.finished&&data.enabled))invalid()
     if(!Number.isFinite(data.time)||data.time<0||data.time>1e9 || !Number.isSafeInteger(data.frame)||data.frame<0 || !Number.isSafeInteger(data.resets)||data.resets<0)invalid()
     const seen=new Set()
     for(const saved of data.members){
@@ -420,7 +406,7 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
   }catch(error){release();throw error}
   return {members,getMetrics,syncProtection,setEnabled,activateSection,observePosition,finish,capture,validateCapture,restore,
     update(dt) {
-      if(disposed || !enabled || !Number.isFinite(dt) || dt<=0)return
+      if(disposed || !enabled || (staged&&!activeSections.size) || !Number.isFinite(dt) || dt<=0)return
       if(g.game.state==='playing' && g.player.alive && g.player.enabled){time+=dt;frame++}
       const started=performance.now()
       Object.assign(metrics,{navMs:0,navQueries:0,plans:0,deferred:0})
@@ -453,7 +439,7 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
     },
     reset() {
       if(disposed)return
-      time=frame=0;resets++;finished=false;activeSections=new Set(staged&&enabled?['ch2.s1']:[])
+      time=frame=0;resets++;finished=false;activeSections=new Set()
       navigation?.clearTraffic()
       for(const nav of sectionNavigation.values())nav.clearTraffic()
       for(const key of Object.keys(stats))stats[key]=0

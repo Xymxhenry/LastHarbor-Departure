@@ -183,15 +183,10 @@ export function installCampaignM2(g, equipment, { settings, infected, narrative,
       flags.power5Stable!==(powerState.power==='ON') || flags.corridorAccessOpen!==gateState.open ||
       gateState.crossed && (!saved.patrols.finished || saved.guard.stage!=='resolved') ||
       ['pistol','rifle','knife'].some(id=>flags[`${id}Owned`]!==saved.equipment.slots[id].owned)) invalid()
-    // Validate the saved capsule against the saved door heights, not the doors
-    // in the failed attempt. All other native collision boxes are unchanged.
-    const doors=new Map(safeRooms.snapshot().rooms.flatMap(room=>room.doors.map(door=>[door.id,door])))
-    const geometry=safeRooms.snapshot().doorGeometry, proposed=new Map()
-    for (const room of roomState.rooms) for (const door of room.doors) {
-      const live=doors.get(door.id),min=[...live.min]
-      min[1]=geometry.floor+(geometry.openBottom-geometry.floor)*door.progress
-      proposed.set(door.id,{min:new T.Vector3(...min),max:new T.Vector3(...live.max)})
-    }
+    // Restored capsules must clear both panels at the saved horizontal offset.
+    const proposed=new Map()
+    for(const room of roomState.rooms)for(const door of room.doors)
+      for(const [tag,bounds] of safeRooms.savedDoorBounds(door))proposed.set(tag,bounds)
     proposed.set('campaign-ch1-maintenance-gate',{min:new T.Vector3(-60.15,gateState.progress*4.6,-291),
       max:new T.Vector3(-59.85,gateState.progress*4.6+4.2,-279)})
     if (chapter3) {
@@ -463,7 +458,6 @@ export function installCampaignM2(g, equipment, { settings, infected, narrative,
     if (power.state.power === 'ON' && emit({type:'power-stable'})) {
       patrols.activate()
       g.hud.radio('应急电网已恢复。自动巡防单位正在进入五号泊位。',6)
-      g.hud.message('守卫正在增援。前往东北侧仓库领取武器与照明装备。',7)
     }
     patrols.update(dt)
     if (gateOpening) {
@@ -487,7 +481,7 @@ export function installCampaignM2(g, equipment, { settings, infected, narrative,
     map.update(dt); supplies.update(dt)
     safeRooms.update(dt)
     if (entryCrossed && !director.current().flags.berth6Reached) {
-      if (infectedDirector.observePosition(p,g.player.eye)) checkpointPending=true
+      if (infectedDirector.observePosition(p)) checkpointPending=true
       // Purge pre-shelter memories before a pending entry / supply checkpoint.
       if (checkpointPending) infectedDirector.syncProtection()
     }

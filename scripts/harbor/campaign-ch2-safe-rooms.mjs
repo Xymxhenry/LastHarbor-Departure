@@ -1,15 +1,17 @@
 import { CH2_SAFE_ZONES, CH2_BOOTH, CH2_SECTIONS, CH2 } from './campaign-ch2-layout.mjs'
 
-// Native crouch passage: floor .172, crouched head 1.322, shutter bottom
-// <=1.55, infected head >=1.8. Never an actor-specific/invisible collider.
+// A pair of rigid glazed panels slides behind the two side lights. Each
+// side's occupied interval is the union of the fixed and moving panels.
 export const CH2_SAFE_ROOM_DOOR = Object.freeze({floor:CH2_BOOTH.floor,top:CH2_BOOTH.top,
-  width:CH2_BOOTH.width-2*CH2_BOOTH.post,depth:CH2_BOOTH.shutter,openBottom:1.55,seconds:.8})
+  width:CH2_BOOTH.width-2*CH2_BOOTH.post,depth:CH2_BOOTH.shutter,seconds:.8})
 const ammo=[12,18,12]
 export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInteract=()=>true}={}) {
   const T=g.THREE,d=CH2_SAFE_ROOM_DOOR,root=new T.Group(),handles=[],geometries=[]
   root.name='campaign-ch2-safe-rooms';g.scene.add(root)
   let disposed=false,lastEdgeFrame=null,inputFrame=null,edge=false,held=!!g.input.down?.('interact'),occupant=null,previous=null
-  const steel=g.mats.get('steel_galv'),dark=g.mats.get('steel_dark'),stripe=g.mats.get('hazard_stripes')
+  const steel=g.mats.get('steel_galv'),dark=g.mats.get('steel_dark'),glass=new T.MeshStandardMaterial({color:0x304d58,metalness:.38,roughness:.22}),
+    enamel=new T.MeshStandardMaterial({color:0xc4d4cc,metalness:.15,roughness:.53}),
+    green=new T.MeshStandardMaterial({color:0x127a61,emissive:0x052c20,roughness:.56})
   function mesh(size,material,position,parent=root) {
     const geometry=new T.BoxGeometry(...size),object=new T.Mesh(geometry,material)
     geometries.push(geometry);object.position.set(...position);object.castShadow=object.receiveShadow=true;parent.add(object);return object
@@ -25,21 +27,36 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
     room.protectedVolume={min:new T.Vector3(b.minX,0,b.minZ),max:new T.Vector3(b.maxX,d.top,b.maxZ)}
     for(const entrance of zone.entrances){
       const center=new T.Vector3(...entrance.min).add(new T.Vector3(...entrance.max)).multiplyScalar(.5)
-      const size=along==='z'?[d.width,1,d.depth]:[d.depth,1,d.width]
-      const panel=mesh(size,steel,[center.x,0,center.z]);panel.name=entrance.id
-      const min=center.clone(),max=center.clone();min[cross]-=d.width/2;max[cross]+=d.width/2;min[along]-=d.depth/2;max[along]+=d.depth/2;min.y=d.floor;max.y=d.top
-      const box=g.physics.addBox(min,max,{surface:'metal',tag:entrance.id});handles.push(box)
-      const door={id:entrance.id,center,panel,box,controls:[],progress:0,target:0,held:false};room.doors.push(door)
-      // Original industrial materials, tracks and a compressing roller curtain.
+      const width=d.width/4, height=d.top-d.floor
+      const frame=new T.Group()
+      frame.name=entrance.id;frame.position.set(center.x,d.floor,center.z)
+      if(along==='x')frame.rotation.y=Math.PI/2
+      root.add(frame)
+      const door={id:entrance.id,center,cross,frame,leaves:[],controls:[],progress:0,target:0,held:false}
+      room.doors.push(door)
       for(const side of [-1,1]){
-        const p=center.clone();p[cross]+=side*(d.width/2+.035);p.y=(d.top+d.floor)/2
-        mesh(along==='z'?[.07,d.top-d.floor,.20]:[.20,d.top-d.floor,.07],dark,p.toArray())
+        const leaf=new T.Group()
+        frame.add(leaf)
+        // Dark smoked glazing, enamel rails, green waist stripe and recessed pulls.
+        // One pane spans both faces, keeping the opening legible from inside.
+        for(const fixed of [true,false]){
+          const parent=fixed?frame:leaf,x=fixed?side*1.5*width:0,z=fixed?-.04:.04
+          mesh([fixed?width:width+.0001,height,.06],enamel,[fixed?x:x-side*.00005,height/2,z],parent)
+          mesh([width-.094,1.12,.069],glass,[x,1.50,z],parent)
+          mesh([width,.105,.072],green,[x,.795,z],parent)
+          mesh([width,.135,.074],dark,[x,.085,z],parent)
+          if(!fixed)mesh([.038,.38,.08],dark,[-side*(width/2-.057),.986,z],parent)
+        }
+        const tag=entrance.id+(side<0?':a':':b')
+        const box=g.physics.addBox(new T.Vector3(...entrance.min),new T.Vector3(...entrance.max),{surface:'metal',tag})
+        handles.push(box)
+        // Local X points along world -Z on the east-west booth.
+        door.leaves.push({side:along==='x'?-side:side,localSide:side,leaf,box,tag})
       }
-      const p=center.clone();p.y=2.47
-      mesh(along==='z'?[d.width,.06,.18]:[.18,.06,d.width],stripe,p.toArray())
+      mesh([d.width,.14,d.depth],green,[0,height-.07,0],frame)
       for(const side of [-1,1]){
-        const p=center.clone();p[along]+=side*.105;p.y=2.25
-        label('E 启闭隔离门 · 蹲行通过',p.toArray(),along==='z'?(side>0?0:Math.PI):(side>0?Math.PI/2:-Math.PI/2))
+        const p=center.clone();p[along]+=side*.105;p.y=2.43
+        label('E · 岗亭门',p.toArray(),along==='z'?(side>0?0:Math.PI):(side>0?Math.PI/2:-Math.PI/2),root,.9)
         const control=center.clone();control[along]+=side*.115;control[cross]+=d.width/2-.07;control.y=1.02
         mesh(along==='z'?[.14,.18,.05]:[.05,.18,.14],dark,control.toArray())
         control[along]+=side*.015;door.controls.push(control)
@@ -62,11 +79,31 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
     room.pickup=pickup;room.station=station.localToWorld(new T.Vector3(0,1.08,wall+.26));room.pistolAmmo=ammo[index]
     return room
   })
+  function leafBounds(door,side,progress){
+    const {center,cross}=door,along=cross==='x'?'z':'x'
+    const min=center.clone(),max=center.clone()
+    min.y=d.floor;max.y=d.top
+    min[along]-=d.depth/2;max[along]+=d.depth/2
+    min[cross]+=side<0?-d.width/2:progress*d.width/4
+    max[cross]+=side<0?-progress*d.width/4:d.width/2
+    return {min,max}
+  }
+  function savedDoorBounds(saved){
+    const live=rooms.flatMap(room=>room.doors).find(d=>d.id===saved.id)
+    return live.leaves.map(({tag,side})=>[tag,leafBounds(live,side,saved.progress)])
+  }
   function syncDoor(door) {
-    const bottom=d.floor+(d.openBottom-d.floor)*door.progress
-    door.panel.position.y=(bottom+d.top)/2;door.panel.scale.y=d.top-bottom
-    door.box.min.y=bottom;door.box.max.y=d.top
-    door.panel.updateMatrixWorld(true)
+    for(const {leaf,localSide,box,side} of door.leaves){
+      leaf.position.x=localSide*d.width*(.5+door.progress)/4
+      const bounds=leafBounds(door,side,door.progress)
+      box.min.copy(bounds.min);box.max.copy(bounds.max)
+      // The native grid dilates every box by .5 m then rounds outward to
+      // half-metre cells. That seals this 1.31 m opening. The booth posts
+      // already bound the coarse path. Physical capsule/LOS checks still
+      // see both sliding panels even when omitted from this grid.
+      box.noNav=door.progress>=.97
+    }
+    door.frame.updateMatrixWorld(true)
   }
   function sync() {for(const room of rooms){room.pickup.visible=!room.consumed;for(const door of room.doors)syncDoor(door)}g.physics.build()}
   function contains(point,{margin=0}={}) {
@@ -78,7 +115,7 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
     }
     return null
   }
-  // Enter when the centre clears the shutter's inner face. Stay protected
+  // Enter when the centre clears the door's inner face. Stay protected
   // until the whole capsule clears the outer face, even if the player starts
   // to stand or steps down during the crossing. No door-close dependency.
   function stillInside(point,room) {
@@ -128,7 +165,7 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
   }
   function allowsEnemySegment(from,to,radius=.32,height=1.8) {
     return !rooms.some(room=>segmentHits(from,to,room.protectedVolume,radius,height) ||
-      room.doors.some(door=>segmentHits(from,to,door.box,radius,height)))
+      room.doors.some(door=>door.leaves.some(({box})=>segmentHits(from,to,box,radius,height))))
   }
   const canAttack=(from,to)=>!isSafe(to) && !contains(to) && allowsEnemySegment(from,to,0,1.8)
   const active=()=>!disposed&&g.game.state==='playing'&&g.player.alive&&g.player.enabled&&canInteract()
@@ -164,7 +201,7 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
     for(const room of rooms)for(const door of room.doors){
       const control=door.controls[g.player.pos[room.along]>=door.center[room.along]?1:0]
       if(!nearby(control))continue
-      g.hud.setPrompt(door.target?'关闭隔离门':'开启隔离门 · 蹲行通过')
+      g.hud.setPrompt(door.target?'关闭岗亭门':'开启岗亭门')
       if(!pressed)return false
       door.target=1-door.target;door.held=false;return true
     }
@@ -184,15 +221,16 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
       const next=door.progress+Math.sign(door.target-door.progress)*Math.min(Math.abs(door.target-door.progress),dt/d.seconds)
       door.held=false
       if(next<door.progress){
-        const proposed={min:door.box.min.clone(),max:door.box.max};proposed.min.y=d.floor+(d.openBottom-d.floor)*next
+        // Hold both leaves while any part of the player occupies the threshold.
+        const proposed=leafBounds(door,-1,0)
+        proposed.max[door.cross]=door.center[door.cross]+d.width/2
         door.held=segmentHits(g.player.pos,g.player.pos,proposed,.34,(g.player.crouching?1.15:1.8)+.04)
       }
       if(!door.held&&next!==door.progress){
-        // Native d3's occupancy mask ignores boxes whose lower face is above
-        // 1.5 m. Rays and capsules read the mutable box directly every frame.
-        const occupied=door.box.min.y<=1.5
+        const previous=door.progress
         door.progress=next;syncDoor(door)
-        if(occupied!==(door.box.min.y<=1.5))navChanged=true
+        // Keep the native grid rebuild out of intermediate animation frames.
+        if((previous<.97)!==(next<.97))navChanged=true
       }
     }
     if(navChanged)g.physics.build()
@@ -203,9 +241,7 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
         const side=index?1:-1,boundary=door.center[room.along]+side*(d.depth/2+.32)
         if((previous[room.along]-boundary)*side<=0&&(p[room.along]-boundary)*side>0&&
           Math.abs(p[room.cross]-door.center[room.cross])<=d.width/2-.32&&Math.abs(p.y-d.floor)<.25&&
-          // The native player may stand as soon as its capsule clears the
-          // curtain. Check the crouch passage, not the posture after exiting.
-          door.box.min.y>=d.floor+1.15-.01){
+          door.progress*d.width/2>=.63){
           occupant=null
           if(index===1&&!room.forwardExited){room.forwardExited=true;onCheckpoint({kind:'exit',id:room.zone.id})}
           break
@@ -260,7 +296,8 @@ export function installChapter2SafeRooms(g,{equipment,onCheckpoint=()=>{},canInt
   reset()
   return {interact,update,reset,capture,validateCapture,restore,contains,isSafe,nearShelter,allowsEnemySegment,canAttack,allowsSectionSegment,
     snapshot:()=>({...capture(),disposed,doorGeometry:{...d},rooms:rooms.map(room=>({...capture().rooms.find(r=>r.id===room.zone.id),station:room.station.toArray(),pickupVisible:room.pickup.visible,
-      doors:room.doors.map(door=>({id:door.id,progress:door.progress,target:door.target,held:door.held,min:door.box.min.toArray(),max:door.box.max.toArray()}))}))}),
-    dispose(){if(disposed)return;disposed=true;root.removeFromParent();for(const box of handles)g.physics.removeBox(box);g.physics.build();for(const geometry of geometries)geometry.dispose()},
+      doors:room.doors.map(door=>({id:door.id,progress:door.progress,target:door.target,held:door.held,panels:door.leaves.map(({box,tag})=>({tag,min:box.min.toArray(),max:box.max.toArray()}))}))}))}),
+    savedDoorBounds,
+    dispose(){if(disposed)return;disposed=true;glass.dispose();green.dispose();enamel.dispose();root.removeFromParent();for(const box of handles)g.physics.removeBox(box);g.physics.build();for(const geometry of geometries)geometry.dispose()},
   }
 }

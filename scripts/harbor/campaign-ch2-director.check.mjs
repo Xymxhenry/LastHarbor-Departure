@@ -54,7 +54,16 @@ test('staged campaign enables twelve at a time and permanently retires all actor
   try {
     const d=f.director,active=()=>d.members.filter(m=>m.target.actor.active).length
     assert.equal(d.observePosition(v(-120,0,-190)),false,'no early activation outside the chapter')
-    d.setEnabled(true);assert.equal(active(),12,'validated yard gate starts S1 without any HUD message')
+    d.setEnabled(true);assert.equal(active(),0)
+    const quiet=d.capture()
+    for(const x of [-60.1,-65,-67.49,-59,-62]){
+      assert.equal(d.observePosition(v(x,0,-285)),false);f.tick(30)
+      assert.equal(active(),0)
+    }
+    assert.equal(d.observePosition(v(-67.5,0,-285)),true);assert.equal(active(),12)
+    assert.equal(d.observePosition(v(-60.1,0,-285)),false);assert.equal(active(),12)
+    d.restore(quiet);assert.equal(active(),0)
+    assert.equal(d.observePosition(v(-68,0,-286)),true);assert.equal(active(),12)
     assert.equal(d.activateSection('ch2.s3'),false,'cannot manually punch a hole in the encounter sequence')
     assert.equal(d.observePosition(v(-117.5,0,-264.01)),false)
     assert.equal(d.observePosition(v(-50,0,-190)),false,'Berth 6 is outside the yard')
@@ -81,24 +90,25 @@ test('staged campaign enables twelve at a time and permanently retires all actor
     d.restore(afterDeath);assert.equal(original[1].alive,false)
     assert.equal(d.members.length,36)
     d.setEnabled(false);d.reset();assert.equal(d.snapshot().finished,false);assert.equal(active(),0)
-    d.setEnabled(true);assert.equal(active(),12)
+    d.setEnabled(true);assert.equal(active(),0)
   }finally{f.cleanup()}
 })
 
-test('a real sightline only wakes the next cohort within the connecting lane',()=>{
+test('clear sightlines across connectors do not start encounters before crossing',()=>{
   const f=fixture(null,{staged:true})
   try {
     const d=f.director
     const view=(x,z)=>d.observePosition(v(x,0,z),v(x,1.68,z))
-    assert.equal(view(-124,-272),false,'no early trigger before the connector')
+    assert.equal(view(-124,-272),true);assert.equal(d.getMetrics().active,12)
     assert.equal(view(-107,-269),false,'the storage bank cannot unlock the next cohort')
     const blocker=f.g.physics.addBox([-160,0,-265],[-60,3,-264.5])
     assert.equal(view(-124,-269),false,'opaque wall blocks the preview')
     f.g.physics.removeBox(blocker)
-    assert.equal(view(-124,-269),true)
     assert.equal(view(-124,-269),false)
+    assert.equal(view(-124,-264),true)
     assert.equal(d.getMetrics().active,24)
-    assert.equal(view(-119,-201),true)
+    assert.equal(view(-119,-201),false)
+    assert.equal(view(-119,-198),true)
     assert.equal(d.getMetrics().active,36)
   }finally{f.cleanup()}
 })

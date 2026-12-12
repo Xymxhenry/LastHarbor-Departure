@@ -31,7 +31,7 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   })
   target.actor.id='ch3-tower-sniper';target.actor.type='sniper'
   core=createSniperCore(T,{
-    getVisibleTarget:perception.getVisibleTarget,aimAt:point=>visual.aimAt(point),getMuzzle:()=>visual.getMuzzle(),
+    getVisibleTarget:perception.getVisibleTarget,aimAt:point=>{visual.aimAt(point);perception.face(visual.root.rotation.y)},getMuzzle:()=>visual.getMuzzle(),
     raycastWorld:(...args)=>g.physics.raycast(...args),getPlayerCapsule:()=>g.player.captureCampaignCollider(),
     onAim(){visual.setState('Aim');effects.aim();record('aim')},
     onCancel({reason}){effects.cancel();releaseAim();record('aim-cancel',{reason})},
@@ -63,6 +63,13 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
     const playing=active(),alive=target.actor.alive
     if(enabled!==playing){enabled=playing;target.setEnabled(playing)}
     if(!playing){core.update(0,{active:false,alive});effects.cancel();warning=null;return}
+    // Advance only on a live idle tick. A warning, lock, cooldown or pause
+    // keeps its own pose. Resume watch from the last visible bearing.
+    if(alive&&!warning&&core.snapshot().state==='IDLE'&&dt>0){
+      const yaw=perception.scan(dt)
+      if(visual.watch)visual.watch(yaw)
+      else visual.root.rotation.y=yaw
+    }
     if(alive||!visual.animation.finished())visual.update(dt)
     effects.update(dt)
     if(!alive){core.update(0,{active:false,alive:false});return}
@@ -88,7 +95,7 @@ export function installChapter3Sniper(g, { visual, narrative, onDefeated=()=>{} 
   function capture(){return {version:1,hp:target.actor.hp,alive:target.actor.alive,warningSeen,core:core.capture(),animation:visual.animation.capture()}}
   function reset(saved,{keepWarning=false}={}){
     const retained=keepWarning&&warningSeen;resetting=true
-    stop();core.reset();target.reset();target.actor.hp=config.actorHP;visual.reset();visual.root.position.fromArray(config.position);visual.root.rotation.y=config.yaw
+    stop();core.reset();perception.face(config.yaw);target.reset();target.actor.hp=config.actorHP;visual.reset();visual.root.position.fromArray(config.position);visual.root.rotation.y=config.yaw
     reportedDeath=false;warningSeen=retained;history.length=0
     if(saved){
       target.restoreState({hp:saved.hp,alive:saved.alive});core.restore(saved.core);warningSeen=warningSeen||saved.warningSeen

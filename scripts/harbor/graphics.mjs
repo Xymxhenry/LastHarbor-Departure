@@ -194,11 +194,13 @@ export function mouseLook(g, software, getSettings) {
 export function installGraphics(g, { getSettings, setSettings }) {
   const actors = characterView(g,window.__lastHarborCampaign?.chapter3)
   const ui = panel(), frames = frameHistory(), cull = terminalCull(g.level)
-  const spatial = collisionIndex(g.physics.boxes,new Set(g.backdrop?.colliders?.filter(box => box.surface === 'rubber')))
+  const moving = new Set(g.backdrop?.colliders?.filter(box => box.surface === 'rubber'))
+  const spatial = collisionIndex(g.physics.boxes,moving)
   // Attach once the campaign geometry is complete. Before then d3 uses its
   // existing full-order scan, so construction queries never rebuild the grid.
   function indexWorld() {
     if (g.physics.spatial || !window.__lastHarborCampaign) return
+    for(const box of g.physics.boxes)if(/^ch2\.safe\..+:[ab]$/.test(box.tag))moving.add(box)
     spatial.rebuild()
     g.physics.spatial = spatial
   }
@@ -214,7 +216,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
   const push = (array,item) => { array.push(item); if (array.length > 32) array.shift() }
   let timer, probes, probedCampaign, controller, settingKey, preference, active, enabled = false
   let lastTick = {}, nextPanel = 0, lastStart = null, lastDraw = -Infinity, lastGpu = null
-  let pendingChapter, disposed = false
+  let pendingChapter, pendingQuality = null, disposed = false
   const startQuality = getSettings().quality
   let override = Object.hasOwn(PRESETS,params.q) ? params.q : null
   const software = /SwiftShader|llvmpipe|Software Rasterizer|Microsoft Basic Render/i.test(renderer || '')
@@ -272,6 +274,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
     if (settingKey !== key) {
       const automatic = mode === 'auto'
       const name = automatic ? (preference === 'auto' ? active.name : software ? 'low' : 'medium') : mode
+      pendingQuality = null
       controller = automatic && params.dynres !== '0' ? adaptiveQuality(name,fps) : null
       change(name,settingKey ? 'settings' : 'initial')
       preference = mode
@@ -312,6 +315,12 @@ export function installGraphics(g, { getSettings, setSettings }) {
     // Menus and the map are DOM overlays. Retain the existing input/HUD tick
     // while redrawing the frozen background only on demand or at 4 Hz.
     if (g.game.state === 'paused' && now - lastDraw < 250) return
+    // setQuality resizes the WebGL drawing buffer. Do it immediately before
+    // drawing, never between the completed frame and browser presentation.
+    if (pendingQuality && playing) {
+      change(pendingQuality,'frame-time')
+      pendingQuality = null
+    }
     lastDraw = now
     if (enabled && probedCampaign !== window.__lastHarborCampaign) {
       probes?.dispose()
@@ -337,7 +346,7 @@ export function installGraphics(g, { getSettings, setSettings }) {
       const ms = start - lastStart
       frames.record(ms, end - start, end - now, gpu)
       const next = controller?.sample(ms,end - start,lastGpu)
-      if (next) change(next,'frame-time')
+      if (next) pendingQuality = next
     }
     lastStart = playing ? start : null
     if (enabled && end >= nextPanel) {

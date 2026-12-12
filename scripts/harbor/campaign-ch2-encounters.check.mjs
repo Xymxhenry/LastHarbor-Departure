@@ -28,7 +28,7 @@ test('every legal approach enters a continuous encounter band far from its fixed
       // Only the western S2 corridor joins S3. The closed southern
       // container row blocks the eastern portion of that boundary.
       const lateral=i===2?Math.max(0,p.x-CH2_SECTIONS[1].bounds.maxX):0
-      const distance=i===0?-60-p.x:Math.hypot(lateral,p.z-bounds.minZ)
+      const distance=i===0?-67.5-p.x:Math.hypot(lateral,p.z-bounds.minZ)
       assert.ok(distance>=8,`${id} actor too close to activation line: ${distance}`)
     }
   }
@@ -52,6 +52,10 @@ test('both flat passages advance the map and campaign at native jump height, wit
 
 test('checkpoint depth survives backtracking and rejects skipped, premature or stale encounter state',()=>{
   const entry=point(-61,-285),exit=point(-59.5,-190)
+  const quiet={...progress(0),enabled:true}
+  assert.equal(validChapter2Progress(quiet,flags,entry),true)
+  assert.equal(validChapter2Progress(quiet,flags,point(-67.5,-285)),false)
+  assert.equal(validChapter2Progress(quiet,{...flags,chapter2IntroRead:false},entry),true)
   const unopened={...flags,chapter2Entered:false,chapter2IntroRead:false}
   assert.equal(validChapter2Progress(progress(0),unopened,entry),true)
   assert.equal(validChapter2Progress(progress(1),unopened,entry),false)

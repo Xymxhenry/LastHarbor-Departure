@@ -36,6 +36,9 @@ test('Auto rejects single frame spikes and changes at most one step per sustaine
   assert.equal(auto.current(),'low','poor GPU headroom blocks promotion')
   for (let i=0;i<850;i++) auto.sample(16.7,8,10)
   assert.equal(auto.current(),'medium')
+  const untimed = adaptiveQuality('low',60)
+  for (let i=0;i<3000;i++) untimed.sample(16.7,5)
+  assert.equal(untimed.current(),'medium','avoid high MSAA and shadow allocations without GPU timing')
   const relaxed = adaptiveQuality('medium',30)
   for (let i=0;i<600;i++) relaxed.sample(33.3,28)
   assert.equal(relaxed.current(),'medium')
@@ -124,11 +127,11 @@ test('live preset changes, pause recycling, settings events and disposal use the
     __lastHarborCampaign:{viewStats:()=>({chapter:'CH2'}),infectedMetrics:()=>({active:6,sleeping:3})}}
   globalThis.document = {hidden:false,addEventListener:on,removeEventListener:off,createElement:()=>node,body:{append(){}}}
   try {
-    let draws = 0, sets = 0
+    let draws = 0, sets = 0, presented = false
     const rain = {geometry:{instanceCount:9000}}, splash = {geometry:{instanceCount:900}}
     const g = {
       time:{real:performance.now()/1000}, quality:bootQuality({},PRESETS,{getItem:()=>null}),
-      render:{sun:{castShadow:true,shadow:{}},frame(){draws++},setQuality(q){g.quality=q;sets++},stats:()=>({})},
+      render:{sun:{castShadow:true,shadow:{}},frame(){draws++;presented=true},setQuality(q){g.quality=q;sets++;presented=false},stats:()=>({})},
       renderer:{capabilities:{maxSamples:4},shadowMap:{},getContext:()=>({getExtension:()=>null,getParameter:()=>null}),domElement:{},getPixelRatio:()=>1},
       game:{state:'playing'},events:{on,off},physics:{boxes:[]},scene:{},
       ground:{rain,root:{getObjectByName:()=>splash},maskTexture:{image:{width:1280,height:2560}}}
@@ -158,6 +161,16 @@ test('live preset changes, pause recycling, settings events and disposal use the
     g.render.frame(.016)
     g.render.frame(.016)
     assert.equal(draws,2)
+    g.game.state='playing'
+    settings.quality='auto';settings.diagnostics=false
+    controller.apply()
+    assert.equal(g.quality.name,'medium')
+    for(let i=0;i<200;i++){
+      g.time.real+=.04
+      g.render.frame(.04)
+      assert.equal(presented,true,'a resize must never clear the just-drawn frame')
+    }
+    assert.equal(g.quality.name,'low','sustained slow frames trigger a downgrade')
     controller.dispose()
     assert.equal(g.render.frame,original)
     assert.equal(g.physics.spatial,undefined)

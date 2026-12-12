@@ -67,9 +67,9 @@ In Capture mode, if prompted, click the canvas once to regain mouse look. That c
 
 The game automatically saves the start of each chapter in this browser. **Continue** shows the chapter and save time. After a death, **Retry** restores your equipment, ammunition and mission progress at that entrance. Changes made later in the chapter are lost. Starting a new campaign asks before replacing an existing save. Settings are stored separately. Clearing site data or leaving a private session can remove the save.
 
-Press **M** for the map and objective log. Standard guidance shows your bearing. Assisted guidance points toward the next turn where a walking route is available. Immersive mode hides the minimap and world marker. A direction on its own does not guarantee a clear path. Exploration is rediscovered on retry or reload.
+Press **M** for the map and objective log. Standard guidance shows your bearing. Assisted guidance adds the straight-line distance to the objective. Immersive mode hides the minimap and world marker. You choose your own path. Exploration is rediscovered on retry or reload.
 
-In the Blackbox Yard, look for white guard booths with green crosses. Open a shutter with **E**, then crouch to get inside. The three booths provide shelter and supplies. You can bypass all of them. Infected lose your trail inside and must detect you again after you leave.
+At the entrance to the Blackbox Yard, you can return to the gate for supplies before venturing into the first aisle. Look for white guard booths with green crosses. Press **E** to open the sliding doors and walk inside. The three booths provide shelter and supplies. You can bypass all of them. Infected lose your trail inside and must detect you again after you leave.
 
 Auto graphics adjusts quality during play toward a 30 or 60 FPS target. Reload after changing texture or wet ground mask resolution. Press **F3** for diagnostics and export a local JSON report from Advanced graphics. See [Graphics and performance](docs/GRAPHICS.md).
 

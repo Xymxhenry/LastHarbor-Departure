@@ -47,7 +47,10 @@ export function adaptiveQuality(initial = 'medium', fps = 60) {
     count++
     elapsed += Math.min(ms, 250)
     if (ms > target * 1.22) over++
-    if (ms < target * 1.05 && cpuMs < target * .68 && (gpuMs == null || gpuMs < target * .73)) headroom++
+    // A fast JS tick alone cannot establish headroom for 4x MSAA and
+    // 4096px shadows. With no GPU timing, recover up to Medium only.
+    const canPromote = index === 0 || Number.isFinite(gpuMs)
+    if (canPromote && ms < target * 1.05 && cpuMs < target * .68 && (gpuMs == null || gpuMs < target * .73)) headroom++
     if (count < 10 || elapsed < 1500) return null
     bad = over / count >= .24 ? bad + 1 : 0
     good = headroom / count >= .92 ? good + 1 : 0

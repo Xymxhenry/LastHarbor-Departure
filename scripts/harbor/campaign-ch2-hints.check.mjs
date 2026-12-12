@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { installChapter2Hints, CH2_HINTS } from './campaign-ch2-hints.mjs'
 
-function fixture({consumed=false,ready=true}={}) {
+function fixture({consumed=false,ready=true,prompt=null}={}) {
   const listeners=new Map(),messages=[],state={chapter2IntroRead:false,exitAmmoHintHandled:false,echoLaneEntered:false,safeRoomHintShown:false}
   let modal=false
   const events={on(name,fn){listeners.set(name,fn)},off(name){listeners.delete(name)},emit(name){listeners.get(name)?.()}}
-  const g={events,game:{state:'playing'},player:{alive:true,enabled:true,pos:{x:-60.5,y:0,z:-285.5}},hud:{message(text,seconds){messages.push({text,seconds})}}}
+  const g={events,game:{state:'playing'},player:{alive:true,enabled:true,pos:{x:-60.5,y:0,z:-285.5}},hud:{root:{querySelector:()=>prompt},message(text,seconds){messages.push({text,seconds})}}}
   const types={'echo-lane-entered':'echoLaneEntered','exit-ammo-hint-handled':'exitAmmoHintHandled','safe-room-hint-shown':'safeRoomHintShown'}
   const hints=installChapter2Hints(g,{flags:()=>({...state}),emit:event=>{
     assert.equal(state[types[event.type]],false)
@@ -16,14 +16,14 @@ function fixture({consumed=false,ready=true}={}) {
   return {g,hints,state,messages,consume:()=>{consumed=true},modal:value=>{modal=value;events.emit('radio:line')}}
 }
 test('exact requested text; resume hint and physical aisle trigger are separate',()=>{
-  assert.equal(CH2_HINTS.ammo,'弹药补给：身后的维护门旁仍有弹药补给点。如果刚才匆忙逃离，记得返回领取。靠近补给点按 E。')
-  assert.equal(CH2_HINTS.safety,'绿色十字标记应急岗亭。按 E 开门，按住 Ctrl 蹲行进入，可躲避感染者并补充弹药。也可绕行。')
+  assert.equal(CH2_HINTS.ammo,'维护门旁还有补给 · E 领取')
+  assert.equal(CH2_HINTS.safety,'绿十字岗亭可避险补给，也可绕行。')
   const f=fixture();f.hints.update(100);assert.equal(f.messages.length,0)
   f.state.chapter2IntroRead=true;f.hints.update(.016)
-  assert.deepEqual(f.messages,[{text:CH2_HINTS.ammo,seconds:7}]);assert.equal(f.state.safeRoomHintShown,false)
+  assert.deepEqual(f.messages,[{text:CH2_HINTS.ammo,seconds:4}]);assert.equal(f.state.safeRoomHintShown,false)
   f.hints.update(7);f.hints.update(100);assert.equal(f.state.safeRoomHintShown,false,'waiting is not a spatial trigger')
   f.g.player.pos.x=-65;f.hints.update(.016)
-  assert.deepEqual(f.messages.at(-1),{text:CH2_HINTS.safety,seconds:9})
+  assert.deepEqual(f.messages.at(-1),{text:CH2_HINTS.safety,seconds:4.5})
   f.hints.update(9);f.g.player.pos.x=-59;f.hints.update(1);f.g.player.pos.x=-65;f.hints.update(1)
   assert.equal(f.messages.filter(m=>m.text===CH2_HINTS.safety).length,1)
 })
@@ -50,7 +50,7 @@ test('collected exit supply also removes a reminder that is still visible',()=>{
 test('aisle reached during ammo hint queues safety until the existing message finishes',()=>{
   const f=fixture();f.state.chapter2IntroRead=true;f.g.player.pos.x=-65
   f.hints.update(.016);assert.equal(f.state.echoLaneEntered,true);assert.equal(f.state.safeRoomHintShown,false)
-  f.hints.update(6.9);assert.equal(f.state.safeRoomHintShown,false)
+  f.hints.update(3.9);assert.equal(f.state.safeRoomHintShown,false)
   f.hints.update(.11);assert.equal(f.messages.at(-1).text,CH2_HINTS.safety)
 })
 test('queued safety waits through a return to CH1, then shows on forward re-entry even beyond the first aisle',()=>{
@@ -68,13 +68,28 @@ test('pause/death/dialogue freeze and hide hint; other native messages retain pr
   const f=fixture();f.state.chapter2IntroRead=true;f.hints.update(.016);f.hints.update(2)
   for(const state of ['paused','dead']){
     f.g.game.state=state;f.g.events.emit('game:state');assert.equal(f.messages.at(-1).text,null)
-    f.hints.update(30);assert.equal(f.hints.snapshot().active.remaining,5)
-    f.g.game.state='playing';f.hints.update(0);assert.equal(f.messages.at(-1).seconds,5)
+    f.hints.update(30);assert.equal(f.hints.snapshot().active.remaining,2)
+    f.g.game.state='playing';f.hints.update(0);assert.equal(f.messages.at(-1).seconds,2)
   }
-  f.modal(true);f.hints.update(30);assert.equal(f.hints.snapshot().active.remaining,5)
+  f.modal(true);f.hints.update(30);assert.equal(f.hints.snapshot().active.remaining,2)
   f.modal(false);f.hints.update(0)
   f.g.hud.message('设施已启动',6);f.hints.update(5);assert.equal(f.messages.at(-1).text,'设施已启动')
-  f.hints.update(1);assert.deepEqual(f.messages.at(-1),{text:CH2_HINTS.ammo,seconds:5})
+  f.hints.update(1);assert.deepEqual(f.messages.at(-1),{text:CH2_HINTS.ammo,seconds:2})
   f.hints.reset();f.messages.length=0;f.hints.update(10);assert.equal(f.messages.length,0)
   f.hints.dispose()
+})
+
+test('optional messages wait for the interaction prompt and honor the tips switch',()=>{
+  let interacting=true
+  const f=fixture({prompt:{classList:{contains:k=>k==='on'&&interacting}}})
+  f.state.chapter2IntroRead=true;f.hints.update(10)
+  assert.equal(f.messages.length,0)
+  interacting=false;f.g.harborTips=false
+  f.hints.update(10)
+  assert.equal(f.messages.length,0)
+  assert.equal(f.state.exitAmmoHintHandled,false)
+  f.g.harborTips=true;f.hints.update(.01)
+  assert.equal(f.messages.at(-1).text,CH2_HINTS.ammo)
+  f.g.harborTips=false;f.hints.update(.01)
+  assert.equal(f.messages.at(-1).text,null)
 })

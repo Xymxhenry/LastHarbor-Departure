@@ -4,6 +4,9 @@ import { validCrossingHeight } from './campaign-layout.mjs'
 // maintenance detour, rather than a trigger on the centreline of an aisle.
 import { CH2, CH2_SECTIONS } from './campaign-ch2-layout.mjs'
 
+// The open maintenance door is at x=-60. Players can turn back for
+// supplies anywhere in the first 7.5 m, without starting a timer.
+export const CH2_FIRST_TRIGGER_X=CH2.links[0].x-7.5
 export function chapter2Depth(point) {
   if (!point) return 0
   const {x,y,z}=point, b=CH2.bounds
@@ -13,7 +16,7 @@ export function chapter2Depth(point) {
   // encounter. Crossing a threshold on the outside of a booth counts.
   if (z>=CH2_SECTIONS[2].bounds.minZ) return 3
   if (z>=CH2_SECTIONS[1].bounds.minZ && x<=CH2_SECTIONS[1].bounds.maxX) return 2
-  return 1
+  return x<=CH2_FIRST_TRIGGER_X?1:0
 }
 
 // activeSections is the persistent high-water mark. Returning to an earlier
@@ -26,8 +29,9 @@ export function validChapter2Progress(infected,flags,position) {
       infected.enabled!==(flags.chapter2Entered && !flags.berth6Reached)) return false
   if (!flags.chapter2Entered) return !infected.finished && !sections.length
   if (flags.berth6Reached) return sections.length===CH2_SECTIONS.length
-  if (!flags.chapter2IntroRead && sections.length!==1) return false
-  return sections.length>=Math.max(1,chapter2Depth(position))
+  // Older entry saves may already contain S1. Preserve those actors.
+  if (!flags.chapter2IntroRead && sections.length>1) return false
+  return sections.length>=chapter2Depth(position)
 }
 
 function crossedOpening(previous,point,{x,minZ,maxZ},direction) {

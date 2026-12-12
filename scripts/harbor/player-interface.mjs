@@ -1,7 +1,6 @@
 // Extend the native menus. Preserve their own pointer-lock and focus behavior,
 // as well as their volume, FOV, mouse sensitivity and full-screen controls.
 import { SAVE_KEY } from './campaign-save.mjs'
-import { CH1 } from './campaign-ch1-layout.mjs'
 
 const css=`
   .menu [data-harbor-ui][hidden],.menu [data-f="qnote"],.menu .row:has(#l-q){display:none!important}
@@ -86,7 +85,7 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
   setting(extra,'navigation','导航辅助','Guidance',[['standard','标准','Standard'],['assisted','辅助','Assisted'],['immersive','沉浸','Immersive']])
   setting(extra,'minimap','小地图','Minimap')
   setting(extra,'zoom','小地图缩放','Minimap zoom',scales(50,200,25))
-  setting(extra,'tips','教程与迷路提示','Tutorial and route hints')
+  setting(extra,'tips','场景提示','Contextual tips')
   node(extra,'h3','',['显示与舒适度','Display & comfort'])
   setting(extra,'hudScale','界面比例','HUD size',scales(80,130,10))
   setting(extra,'subtitleSize','字幕大小','Subtitle size',[15,17,19,21,24,28].map(n=>[n,n+' px',n+' px']))
@@ -159,34 +158,25 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
       if(!event.repeat)menu.querySelector('[data-act="deploy"]').click()
     }
   },true)
+  // Free look is already explained in the pause menu. Keep one short
+  // introduction, without repeating it on every resume or chapter handoff.
+  let explainedLook=false
+  const message=g.hud.message
+  g.hud.message=function(value,seconds){
+    if(value&&g.input.mode==='drag'&&value===g.input.describeMode?.()){
+      if(explainedLook||!getSettings().tips||g.game.flow.manualDialogue)return
+      explainedLook=true
+      seconds=3
+    }
+    return message.call(this,value,seconds)
+  }
   const tip=node(g.hud.root,'aside','harbor-tip')
   tip.hidden=true;tip.setAttribute('role','status')
-  const hints={
-    move:['W A S D 移动，移动鼠标观察四周。','Move with W A S D. Use the mouse to look around.'],
-    map:['按 M 查看地图和当前任务。按 N 切换小地图。','Press M for the map and objectives. N toggles the minimap.'],
-    pickup:['靠近安保亭的装备，面向它按 E 拾取。','Face the equipment in the guard booth and press E to pick it up.'],
-    relay:['对准面板按 E 互动。进度环出现时，按住 E。','Face a panel and press E. Hold E when the progress ring appears.'],
-    reload:['按 R 换弹。','Press R to reload.'],
-    light:['已获得手电筒。按 Q 开关。','Flashlight acquired. Press Q to toggle it.'],
-    saved:['已保存章节起点。','Chapter entry saved.'],
-    failed:['无法保存章节进度，请检查浏览器存储。','Could not save. Check browser storage.']
-  }
-  let hint=null,remaining=0,checkIn=0
-  const seen=new Set()
-  function show(key,duration=4) {
-    if(!getSettings().tips&&key!=='failed'||seen.has(key))return
-    hint=key;remaining=duration
-    if(!['failed','saved'].includes(key))seen.add(key)
-    tip.textContent=tr(...hints[key])
-  }
-  g.events.on('campaign:save',({status,chapter})=>{
-    if(chapter==='CH1'){seen.clear();hint=null;remaining=0}
-    if(status!=='ready')show('failed',6)
-    else if(chapter!=='CH1')show('saved',2.5)
-  })
-  g.events.on('campaign:objective',({type})=>{
-    if(type==='supplies-acquired')show('light')
-    if(type==='pistol-acquired')show('relay')
+  // Native interaction prompts and radio already own the tutorial. Only
+  // surface a storage failure here, even when optional tips are disabled.
+  let remaining=0
+  g.events.on('campaign:save',({status})=>{
+    remaining=status==='ready'?0:6
   })
   g.events.on('game:state',({state})=>{
     if(state!=='playing')tip.hidden=true
@@ -198,26 +188,12 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
     if(g.game.state!=='playing'||!g.player.enabled||!g.player.alive||g.game.flow.manualDialogue) {
       tip.hidden=true;return
     }
-    remaining-=dt;checkIn-=dt
-    if(remaining<=0&&checkIn<=0&&getSettings().tips) {
-      checkIn=.35
-      const {chapter:{currentChapter,flags}}=campaign.navigationState()
-      if(currentChapter==='CH1') {
-        const {x,z}=g.player.pos,position=CH1.pickups.pistol.position
-        if(!flags.pistolOwned&&Math.hypot(x-position[0],z-position[2])<4)show('pickup')
-        else if(!seen.has('move') && !flags.pistolOwned && g.game.run.time>1)show('move')
-        else if(!seen.has('map')&&g.game.run.time>6)show('map')
-        else if(flags.pistolOwned&&!seen.has('reload')&&g.game.run.time>15) {
-          const slot=window.__lastHarborEquipment.snapshot().slots.pistol
-          if(slot.ammo<slot.magSize)show('reload')
-        }
-      }
-    }
-    tip.hidden=remaining<=0 || (!getSettings().tips&&hint!=='failed')
+    tip.hidden=remaining<=0
+    if(remaining>0)remaining-=dt
   }
   function apply(keys=[],persistent=true) {
     const s=getSettings()
-    g.harborBob=s.bob;g.harborShake=s.shake
+    g.harborTips=s.tips;g.harborBob=s.bob;g.harborShake=s.shake
     const root=document.documentElement
     root.style.setProperty('--harbor-hud',s.hudScale)
     root.style.setProperty('--harbor-subtitles',s.subtitleSize+'px')
@@ -225,7 +201,7 @@ export function installPlayerInterface(g,campaign,prefs,i18n,graphics) {
     if(keys.includes('language'))i18n.setLanguage(s.language)
     if(keys.some(k=>['quality','fps','renderScale','reflections','shadows','rainScaling','diagnostics','mouseLook'].includes(k)))graphics.apply()
     for(const update of bindings)update()
-    if(hint)tip.textContent=tr(...hints[hint])
+    tip.textContent=tr('无法保存章节进度，请检查浏览器存储。','Could not save. Check browser storage.')
     storageNote.hidden=persistent
     summary()
   }
