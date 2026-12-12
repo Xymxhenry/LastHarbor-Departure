@@ -10,12 +10,18 @@ const browser = await chromium.launch({
   ...(process.env.CHROME_BIN ? {executablePath:process.env.CHROME_BIN} : {channel:'chrome'}),
   args: process.env.SOFTWARE_GL === '1' ? ['--disable-gpu-watchdog','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] : []
 })
+// A second pairing can exercise the native drag path when headless
+// pointer capture runs out of memory. Always label this condition.
+const dragOnly=process.env.HARBOR_DRAG_ONLY==='1'
 const errors=[]
 const page = await browser.newPage({viewport:{width,height},locale:'zh-CN',deviceScaleFactor:1})
 page.on('pageerror',e=>{errors.push(String(e));console.error(e)})
 page.on('response',r=>{if (r.status()>=400)errors.push(r.url())})
 page.setDefaultTimeout(360000)
 try {
+  if (dragOnly) await page.addInitScript(()=>{
+    Object.defineProperty(Element.prototype,'requestPointerLock',{value:undefined,configurable:true})
+  })
   await page.addInitScript(()=>{
     const t = performance.now()
     const ready = () => {
@@ -40,27 +46,39 @@ try {
     const g=window.__G,renderer=g.renderer,gl=renderer.getContext()
     const debug=gl.getExtension('WEBGL_debug_renderer_info')
     async function collect(count,warmup) {
+      const pixel=new Uint8Array(4)
+      // Drain pending submissions at the edges only. Keep the readback
+      // time separate from the distribution of animation callback intervals.
+      let start
       const frames=[]
       let last
       for(let i=0;i<=count+warmup;i++){
         await new Promise(requestAnimationFrame)
+        if(i===warmup){
+          gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+          start=performance.now()
+        }
         const t=performance.now()
         if(i>warmup)frames.push(t-last)
         last=t
       }
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+      const drainedMs=performance.now()-start
+      if(gl.isContextLost())throw Error('WebGL context lost during measurement')
       const sorted=[...frames].sort((a,b)=>a-b),avg=a=>a.reduce((s,t)=>s+t,0)/a.length
       const p=q=>sorted[Math.ceil(q*sorted.length)-1]
-      return {frames,avgFPS:1000/avg(frames),p50:p(.5),p95:p(.95),p99:p(.99),low1:1000/avg(sorted.slice(-Math.ceil(frames.length*.01))),
+      return {frames,drainedMs,drainedFPS:1000*count/drainedMs,input:g.input.mode,locked:!!document.pointerLockElement,avgFPS:1000/avg(frames),p50:p(.5),p95:p(.95),p99:p(.99),low1:1000/avg(sorted.slice(-Math.ceil(frames.length*.01))),
         render:{...renderer.info.render},memory:{...renderer.info.memory},buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],
         position:g.player.pos.toArray(),state:g.game.state}
     }
     return {titleMs:window.readyTime,renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
       dpr:devicePixelRatio,entry:await collect(n,4),campaign:window.__lastHarborCampaign.snapshot().chapter.currentChapter}
   },n)
-  const data={url:url.href,browser:browser.version(),width,height,n,...result,errors}
+  const data={url:url.href,dragOnly,browser:browser.version(),width,height,n,...result,errors}
   console.log(JSON.stringify(data))
   if(process.argv[2])await writeFile(process.argv[2],JSON.stringify(data,null,2)+'\n')
   assert.equal(result.entry.state,'playing')
   assert.equal(result.campaign,'CH1')
+  if(dragOnly)assert.equal(result.entry.input,'drag')
   assert.deepEqual(errors,[])
 } finally {await browser.close()}
