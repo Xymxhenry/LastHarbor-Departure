@@ -3,7 +3,9 @@ import { createCharacterAnimation } from './character-animation.mjs'
 import { rifle } from '../../assets/harbor/ch3-personnel-derived/rifle.mesh.mjs'
 import { worker } from '../../assets/harbor/ch3-personnel-derived/worker.mesh.mjs'
 
-export const CLEARANCE_CLIPS=Object.freeze({Idle:7,Patrol:0,Aim:3,Fire:1,Hit:5,Death:8})
+// Keep the same upright loop running when a patrol stops and spots the player.
+// The low guard (7) and full-body stagger (5) are not clearance states.
+export const CLEARANCE_CLIPS=Object.freeze({Patrol:0,Aim:3,Idle:3,Fire:1,Death:8})
 const owners=new WeakMap()
 const requireValue=(value,message)=>{if(!value)throw Error(`CH3 personnel: ${message}`)}
 const loopRole=role=>['Idle','Patrol','Aim'].includes(role)
@@ -214,6 +216,20 @@ export function createClearanceVisual(g,resources) {
     gun.position.y-=gunMin;updateSkin()
     deathTime=time;deathGround=groundOffset;deathGunPosition=gun.position.clone();deathGunQ=gun.quaternion.clone()
   }
+  // Bring a wide planted stance to shoulder width. Measure the blended pose
+  // so a walking stride passes through unchanged, even during interrupted fades.
+  function settleFeet(){
+    const right=new T.Vector3(1,0,0).transformDirection(root.matrixWorld)
+    const spread=world(bones.RightFoot).sub(world(bones.LeftFoot)).dot(right)
+    if(spread<=.34)return
+    const axis=new T.Vector3(0,0,1).transformDirection(root.matrixWorld)
+    const angle=Math.min(.15,(spread-.34)/1.52) // two 0.76 m hip-to-ankle drops
+    for(const [thigh,foot,sign] of [[bones.LeftUpLeg,bones.LeftFoot,1],[bones.RightUpLeg,bones.RightFoot,-1]]){
+      const sole=worldQ(foot)
+      setWorldQ(thigh,new T.Quaternion().setFromAxisAngle(axis,sign*angle).multiply(worldQ(thigh)))
+      setWorldQ(foot,sole)
+    }
+  }
   function applyPose(){
     basePose=instance.skeleton.bones.map(bone=>[bone,bone.quaternion.clone()]);reachError=gripAdjustment=0
     if(role==='Death'){
@@ -221,6 +237,7 @@ export function createClearanceVisual(g,resources) {
     }else{
       if(role==='Fire')for(const [bone,q]of fireSupport)bone.quaternion.slerp(q,.8)
       root.updateMatrixWorld(true)
+      settleFeet()
       const aimed=role==='Aim'||role==='Fire',bodyPitch=aimed?pitch:0
       for(const name of ['Spine','Spine1','Spine2']){
         const bone=bones[name],axis=pitchAxis.clone().applyQuaternion(worldQ(root)).applyQuaternion(worldQ(bone).invert())
@@ -232,7 +249,7 @@ export function createClearanceVisual(g,resources) {
       let grip
       if(aimed)grip=root.localToWorld(base.sub(pivot).applyAxisAngle(pitchAxis,bodyPitch).add(pivot))
       else{
-        // Patrol/Hit move the original torso: carry the ready rifle with that
+        // Patrol and idle follow the original torso: carry the ready rifle with that
         // frame instead of stretching the support arm toward a fixed world grip.
         const torso=worldQ(bones.Spine2).multiply(referenceSpineQ.clone().invert())
         grip=base.sub(referenceSpinePosition).applyQuaternion(torso).add(world(bones.Spine2))
@@ -245,9 +262,10 @@ export function createClearanceVisual(g,resources) {
   function setState(next){
     requireValue(clipFor(next)!==null,`unknown role ${next}`)
     if(disposed||role==='Death'||role===next)return false
+    const walking=role==='Patrol'||next==='Patrol'
     restoreBones();role=next
     if(!['Aim','Fire'].includes(role))target=null
-    raw.playClip(clipFor(next),{loop:loopRole(next),fade:.1,restart:false});applyPose();return true
+    raw.playClip(clipFor(next),{loop:loopRole(next),fade:walking&&next!=='Death' ? .2 : .1,restart:false});applyPose();return true
   }
   function aimAt(point){
     if(disposed||!['Aim','Fire'].includes(role))return false
@@ -267,7 +285,7 @@ export function createClearanceVisual(g,resources) {
     requireValue(Number.isFinite(dt)&&dt>=0,'dt must be nonnegative')
     restoreBones()
     if(dt>0&&!(role==='Death'&&raw.finished()))raw.update(dt)
-    if(['Fire','Hit'].includes(role)&&raw.finished()){
+    if(role==='Fire'&&raw.finished()){
       role=target?'Aim':'Idle';raw.playClip(clipFor(role),{loop:true,fade:.15,restart:false})
     }
     if(!target&&role==='Aim')direction.set(0,Math.sin(pitch),-Math.cos(pitch)).applyQuaternion(worldQ(root))
@@ -279,6 +297,7 @@ export function createClearanceVisual(g,resources) {
     raw.playClip(CLEARANCE_CLIPS.Idle,{loop:true,fade:0});direction.set(0,0,-1).applyQuaternion(worldQ(root));applyPose()
   }
   const animation={...raw,update,
+    capture(){const data=raw.capture();return role==='Idle'?{...data,role}:data},
     playClip(index,options={}){
       const next=Object.keys(CLEARANCE_CLIPS).find(key=>CLEARANCE_CLIPS[key]===index)
       requireValue(next,'only audited clearance clips supported')
@@ -286,7 +305,8 @@ export function createClearanceVisual(g,resources) {
       restoreBones();role=next;if(!['Aim','Fire'].includes(role))target=null
       raw.playClip(index,options);applyPose();return raw.snapshot()
     },
-    restore(data){restoreBones();raw.restore(data);role=Object.keys(CLEARANCE_CLIPS).find(key=>CLEARANCE_CLIPS[key]===data.index)??'Idle'
+    restore(data){restoreBones();raw.restore(data);role=data.role==='Idle'&&data.index===CLEARANCE_CLIPS.Idle?'Idle':
+        Object.keys(CLEARANCE_CLIPS).find(key=>CLEARANCE_CLIPS[key]===data.index)??'Idle'
       target=null;deathTime=null;applyPose()},
   }
   const visual={root,instance,animation,muzzle:sockets.muzzle,getMuzzle:()=>world(sockets.muzzle),getEye:()=>world(bones.Head),

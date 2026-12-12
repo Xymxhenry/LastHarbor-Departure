@@ -372,7 +372,7 @@ export function installChapter3Clearance(g,{createVisual,deployments,narrative,o
     for(const definition of deployments){
       const visual=createVisual(),m={id:definition.id,definition,visual,target:null,state:'IDLE',role:null}
       members.push(m);g.scene.add(visual.root)
-      m.target=installCharacterTarget(g,visual.instance,{clipFor:role=>visual.clipFor(role),
+      m.target=installCharacterTarget(g,visual.instance,{interruptOnHit:false,clipFor:role=>visual.clipFor(role),
         animation:{playClip(index){if(index===visual.clipFor('Death'))role(m,'Death')},stop(){}},
         onStop:()=>cancel(m),onChange(){
           if(resetting||!m.target)return

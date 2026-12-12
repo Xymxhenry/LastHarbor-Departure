@@ -86,17 +86,17 @@ test('worker static source bind pose, original PBR, calibration, scale and no an
   }finally{v.dispose();r.dispose()}
 })
 
-test('all six real clips sampled across their duration; live hands/feet, original limbs and repaired Death',async()=>{
+test('all clearance roles sampled across their duration; live hands/feet, original limbs and repaired Death',async()=>{
   const r=await load(),v=createClearanceVisual(g,r)
   try{
-    assert.deepEqual(CLEARANCE_CLIPS,{Idle:7,Patrol:0,Aim:3,Fire:1,Hit:5,Death:8})
+    assert.deepEqual(CLEARANCE_CLIPS,{Idle:3,Patrol:0,Aim:3,Fire:1,Death:8})
     v.root.position.set(4,2,-10);v.root.rotation.y=.73;v.update(0)
     const originalPosition=v.root.position.clone(),lengths=['Left','Right'].flatMap(side=>[
       world(bone(v,`${side}Arm`)).distanceTo(world(bone(v,`${side}ForeArm`))),world(bone(v,`${side}ForeArm`)).distanceTo(world(bone(v,`${side}Hand`)))])
     for(const[role,index]of Object.entries(CLEARANCE_CLIPS)){
       v.reset()
       for(let n=0;n<=24;n++){
-        v.animation.restore({index,time:r.character.clips[index].duration*n/24,loop:false})
+        v.animation.restore({role,index,time:r.character.clips[index].duration*n/24,loop:false})
         assert.equal(v.snapshot().role,role);assert.equal(v.animation.snapshot().index,index)
         if(role!=='Death')checkContact(v)
         const box=skinBounds(v);assert.ok(Math.abs(box.min.y)<.002,`${role} ground ${box.min.y}`)
@@ -144,6 +144,27 @@ test('Aim/Fire 1 align real muzzle/forward and closed hands at three world yaws 
   }finally{v.dispose();r.dispose()}
 })
 
+test('patrol stops upright, settles at shoulder width and keeps its loop into aim',async()=>{
+  const r=await load(),v=createClearanceVisual(g,r)
+  try{
+    for(const dt of [1/30,1/60])for(const phase of [.09,.46,.82,1.25,1.8,2.6]){
+      v.reset();v.root.rotation.y=phase;v.setState('Patrol');v.update(phase+.2)
+      const height=()=>world(bone(v,'Head')).y
+      let last=height()
+      v.setState('Idle')
+      for(let n=0;n<.45/dt;n++){
+        v.update(dt);const y=height()
+        assert.ok(y>1.30&&Math.abs(y-last)<.065,`head jumped ${last} to ${y}`);last=y
+      }
+      const width=world(bone(v,'LeftFoot')).distanceTo(world(bone(v,'RightFoot')))
+      assert.ok(width>.29&&width<.39,`stance width ${width}`)
+      const stopped=v.animation.capture();assert.ok(stopped.time>.4)
+      v.setState('Aim');assert.equal(v.animation.capture().time,stopped.time)
+      v.update(dt);assert.ok(Math.abs(height()-last)<.015)
+    }
+  }finally{v.dispose();r.dispose()}
+})
+
 test('low frequency large dt, repeated states, noninterrupting damage, terminal death, capture and one animation advance',async()=>{
   const r=await load(),v=createClearanceVisual(g,r),listeners=new Map()
   const events={on(n,f){if(!listeners.has(n))listeners.set(n,new Set());listeners.get(n).add(f)},off(n,f){listeners.get(n)?.delete(f)},emit(n,e){for(const f of listeners.get(n)||[])f(e)}}
@@ -158,8 +179,12 @@ test('low frequency large dt, repeated states, noninterrupting damage, terminal 
     const aiming=v.animation.capture()
     target.actor.damage(20,new T.Vector3(),new T.Vector3(0,0,-1),'body');assert.equal(v.snapshot().role,'Aim')
     assert.deepEqual(v.animation.capture(),aiming)
-    assert.equal(v.setState('Hit'),true);assert.equal(v.setState('Patrol'),true,'preview cannot lock patrol')
-    assert.equal(v.setState('Hit'),true);const count=v.animation.updateCount();target.update(.5)
+    assert.equal(v.clipFor('Hit'),null)
+    v.setState('Patrol');const count=v.animation.updateCount();target.update(.5)
+    const walking=v.animation.capture()
+    for(let n=0;n<4;n++)target.actor.damage(5,new T.Vector3(),new T.Vector3(0,0,-1),'body')
+    assert.deepEqual(v.animation.capture(),walking);assert.equal(v.snapshot().role,'Patrol')
+    v.setState('Idle')
     assert.equal(v.animation.updateCount(),count+1)
     const capture=JSON.parse(JSON.stringify(v.animation.capture()));v.animation.restore(capture);assert.deepEqual(v.animation.capture(),capture)
     target.update(3);assert.equal(v.snapshot().role,'Idle')
@@ -181,7 +206,7 @@ test('13 soldiers share repaired geometry/material/textures but own bones/state;
       assert.equal(v.snapshot().groundingCost.fullGroundScans,0)
       assert.ok(v.snapshot().groundingCost.footSamples<=128)
     }
-    const previous=visuals[1].animation.capture();a.setState('Hit');a.update(.2)
+    const previous=visuals[1].animation.capture();a.setState('Idle');a.update(.2)
     assert.deepEqual(visuals[1].animation.capture(),previous)
     const original=r.character.createInstance()
     assert.notEqual(original.mesh.geometry,a.instance.mesh.geometry);assert.equal(original.mesh.geometry.index.count,102927)

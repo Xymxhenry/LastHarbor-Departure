@@ -33,6 +33,27 @@ async function fixture(){
     dispose:()=>sniper.dispose()}
 }
 
+test('idle controller holds spawn yaw, then retains a different last yaw after loss and restore',async()=>{
+  const f=await fixture()
+  try{
+    const root=f.sniper.visual.root
+    const home=root.rotation.y
+    f.position.set(200,0,100)
+    for(let i=0;i<48;i++)f.tick(.25)
+    assert.equal(root.rotation.y,home)
+    f.position.set(15,0,-132)
+    for(let i=0;i<5;i++)f.tick(.25)
+    const turned=root.rotation.y
+    assert.ok(Math.abs(turned-home)>1)
+    f.position.set(200,0,100)
+    for(let n=0;n<100;n++)f.tick(.25)
+    assert.equal(root.rotation.y,turned)
+    f.sniper.reset(JSON.parse(JSON.stringify(f.sniper.capture())))
+    assert.equal(root.rotation.y,turned)
+    f.sniper.reset();assert.equal(root.rotation.y,home)
+  }finally{f.dispose()}
+})
+
 test('production sniper controller deals exactly one native HP call and cancels on pause/caption',async()=>{
   const f=await fixture()
   try{

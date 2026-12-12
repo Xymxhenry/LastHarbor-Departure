@@ -221,6 +221,26 @@ export function buildChapter3Environment(g, {assets} = {}) {
         c.col(Math.min(a[0],b[0])-.03,2.6,Math.min(a[2],b[2])-.03,Math.max(a[0],b[0])+.03,3.7,Math.max(a[2],b[2])+.03,'metal',{tag:'campaign-ch3-tower-rail'})
       }
     })
+    // A second lookout sits on the last double stack. Its deck and rails are
+    // batched into the yard and do not add obstacles to the lanes below.
+    const {x,y,z}=CH3.westPlatform,deck=recordAt(x,z).context
+    capture(()=>{
+      const steel=(material,x0,y0,z0,x1,y1,z1)=>{
+        deck.slab(material,x+x0,y+y0,z+z0,x+x1,y+y1,z+z1)
+        deck.col(x+x0,y+y0,z+z0,x+x1,y+y1,z+z1,'metal',{tag:'campaign-ch3-west-platform'})
+      }
+      steel('steel_dark',-1.52,-.18,-1.85,1.52,0,1.85)
+      for(const side of [-1,1]){
+        const edge=side*1.46
+        for(const end of [-1.78,1.78]){
+          steel('steel_galv',edge-.035,0,end-.035,edge+.035,.98,end+.035)
+          deck.rod('steel_dark',[x+side*1.18,y-.56,z+end],[x+edge,y-.12,z+end],.05)
+        }
+        for(const h of [.48,.94])steel('paint_yellow',edge-.025,h,-1.78,edge+.025,h+.05,1.78)
+        steel('steel_galv',-1.46,.94,side*1.78-.025,1.46,.99,side*1.78+.025)
+        deck.slab('paint_yellow',x-1.52,y-.13,z+side*1.85-.01,x+1.52,y-.06,z+side*1.85+.01)
+      }
+    })
     // Existing industrial factories supply physical cover even before the
     // preloaded user assets are passed in by the integration owner.
     place('forklift',-9,-178,Math.PI/2)

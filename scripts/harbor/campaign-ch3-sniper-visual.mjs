@@ -198,8 +198,8 @@ export function createSniperVisual(g, resources) {
   }
   function watch(yaw) {
     if(disposed||locked||role!=='Aim')return
+    // Drop the target, not the pose. Only a fresh reset levels the gaze.
     target=null
-    pitch=requestedPitch=0
     root.rotation.y=yaw
   }
   function aimAt(point) {

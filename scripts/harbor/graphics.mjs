@@ -64,6 +64,7 @@ export function characterView(g, chapter3) {
   const T = g.THREE, box = new T.Box3(), spheres = new WeakMap()
   const visible = [], hidden = []
   const berth = chapter3 ? [chapter3.worker.root,chapter3.sniper.visual.root,
+    ...(chapter3.westSniper?[chapter3.westSniper.visual.root]:[]),
     ...chapter3.clearance.members.map(m=>m.visual.root)] : []
   function prepareMesh({mesh,skeleton},radii) {
     if (mesh.frustumCulled || mesh.bindMode !== T.AttachedBindMode) return
