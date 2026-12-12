@@ -14,6 +14,8 @@ Select **English** or **简体中文** in the top right, even while the game loa
 
 ## New in v1.1
 
+**[v1.1.4 release notes](CHANGELOG.md)** · At Berth 7, infected, robotic hounds and clearance personnel can now follow you around containers to the fences and the edge of the quay.
+
 - **Choose your route.** Press **M** for the map and objective log. Gold diamonds mark destinations and blue crosses mark supplies. The path is up to you.
 - **Time to prepare.** The first group in Chapter 2 wakes as you enter the lanes. You can double back for supplies and bypass any of the three guard booths.
 - **Pursuit across levels.** Infected can follow you up the yard and warehouse stairs at Berth 7. They also keep track of you when you jump or climb onto a crate.
@@ -133,7 +135,7 @@ Run `npm ci`, `npm run build`, `npm test` and `npm run test:release`. For browse
 
 With the local preview running, use `node scripts/release/campaign-browser.mjs` for a continuous input replay. Set `HARBOR_LANG=zh-CN` for Chinese. It runs on a fixed clock and skips intermediate 3D draws. See the [RC3 test report](docs/V1.1-QA.md) for the conditions and manual checks.
 
-- [v1.1 release notes](CHANGELOG.md) · [Campaign QA](docs/V1.1-QA.md) · [Map and encounter checks](docs/V1.1-RC4.md)
+- [Release notes](CHANGELOG.md) · [Campaign QA](docs/V1.1-QA.md) · [Map and encounter checks](docs/V1.1-RC4.md)
 - [Blackbox Yard](docs/CH2-GAMEPLAY.md) · [Infected AI](docs/INFECTED-AI.md) · [Combat](docs/COMBAT.md)
 - [Navigation](docs/NAVIGATION.md) · [Localization](docs/LOCALIZATION.md) · [Performance comparison](docs/PERFORMANCE.md)
 
