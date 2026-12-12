@@ -2,6 +2,16 @@
 
 [在线试玩 / Play online](https://lastharbor.zhuiguang.tech/) · [中文指南](README.zh-CN.md) · [English guide](README.md)
 
+## 1.1.1 · 2026-12-12
+
+- 封住第二章入口左侧货柜间和对侧箱尾的空隙，维护门仍可正常折返。
+- 加载页和标题页右上角直接切换简体中文与英语，和设置共用语言偏好。
+- 首页直接打开完整游戏，保留开始、继续和设置。旧书签自动跳转，章节回看保留在暂停菜单中。
+
+- Sealed two gaps beside the Chapter 2 entrance. The service gate still allows backtracking.
+- Switch languages while loading or from the title. Settings shares the same preference.
+- The home page opens the campaign directly. Old bookmarks redirect home. The title keeps New game, Continue when available and Settings. Replays remain in the pause menu.
+
 ## 1.1.0 · 2026-12-12
 
 ### 简体中文

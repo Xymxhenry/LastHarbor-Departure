@@ -1,6 +1,6 @@
 # Last Harbor localization
 
-Choose **Settings → Language** from the title or pause menu. The choices are **简体中文** (`zh-CN`) and **English** (`en`). On the first visit, a Chinese browser locale selects Simplified Chinese. Other locales select English. The preference lives in `lastharbor.settings.v1` in the browser. If local storage is unavailable, the current tab retains the choice until reload.
+Choose **简体中文** or **English** in the top right of the loading screen or title. The same preference is available in **Settings → Language**, including while paused. On the first visit, a Chinese browser locale selects Simplified Chinese. Other locales select English. The preference lives in `lastharbor.settings.v1` in the browser. If local storage is unavailable, the current tab retains the choice until reload.
 
 Language changes take effect in the current scene. The player interface and map read the same preference as the legacy HUD. Switching languages preserves the current story page and the progress of partially revealed lines. Text for radio transmissions comes from the campaign cues. This release adds no voice recordings.
 

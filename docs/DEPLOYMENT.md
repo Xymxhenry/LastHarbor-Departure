@@ -2,7 +2,7 @@
 
 Last Harbor: Departure 在本地预编译，由 GitHub Pages 托管静态文件。源码保留在 `main`，`gh-pages` 只存放发布包，并拥有独立提交历史。GitHub 无需执行 npm 安装或游戏构建。
 
-[在线试玩](https://lastharbor.zhuiguang.tech/) · [完整战役入口](https://lastharbor.zhuiguang.tech/campaign/) · [更新记录](../CHANGELOG.md)
+[在线试玩](https://lastharbor.zhuiguang.tech/) · [更新记录](../CHANGELOG.md)
 
 源码仓库：[zhuiguang49/LastHarbor-Departure](https://github.com/zhuiguang49/LastHarbor-Departure)
 
@@ -40,7 +40,7 @@ npm test
 npm start
 ```
 
-访问根地址或 `/campaign/`，都应进入完整战役标题界面。点击“开始行动”检查第一章报幕。捕获模式下点击画布获取鼠标锁定。自由光标模式无需锁定。音频由用户交互初始化。
+根地址直接载入游戏。旧的 `/campaign/` 和 `/last-harbor-night/` 书签自动返回根地址，地址栏不再显示内部章节参数。加载时可以在右上角选择简体中文或 English。点击“开始行动”检查第一章报幕。捕获模式下点击画布获取鼠标锁定。自由光标模式无需锁定。音频由用户交互初始化。
 
 在另一个终端运行真实 Google Chrome 检查（需已安装 Chrome）：
 
@@ -130,7 +130,7 @@ curl -I https://lastharbor.zhuiguang.tech/local/night.mjs
 
 DNS 应指向 `zhuiguang49.github.io.`。在 Settings → Pages 查看域名检查和部署状态；证书就绪后启用 **Enforce HTTPS**。DNS 传播和 HTTPS 选项出现可能需要约 24 小时，期间不要反复切换域名。参见 [GitHub HTTPS 说明](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https)。
 
-上线后用浏览器访问根地址与 `/campaign/`，检查第一章开场、刷新、鼠标锁定和音频，并检查 Network/Console 无资源、MIME 或跨域错误。自定义域名绑定后，GitHub 默认网址可能重定向到该域名；项目路径兼容性仍可用本地备用包验证。
+上线后用浏览器访问根地址，检查第一章开场、刷新、鼠标锁定和音频，并检查 Network/Console 无资源、MIME 或跨域错误。自定义域名绑定后，GitHub 默认网址可能重定向到该域名；项目路径兼容性仍可用本地备用包验证。
 
 ## 后续更新
 

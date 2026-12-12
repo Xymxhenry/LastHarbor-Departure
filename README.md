@@ -6,11 +6,11 @@ English | [简体中文](README.zh-CN.md)
 
 **A five-chapter first-person survival horror game set in a rain-soaked industrial harbor. Survive infected workers and hostile security forces, restore the port's infrastructure, and find a way out before dawn.**
 
-**[Play online · All five chapters](https://lastharbor.zhuiguang.tech/)** · [Gameplay](#gameplay-video) · [Run locally](#getting-started) · [Controls](#controls) · [Release notes](CHANGELOG.md)
+**[Play online](https://lastharbor.zhuiguang.tech/)** · [Run locally](#getting-started)
 
-Use a desktop browser with WebGL 2 and hardware acceleration, a keyboard and a mouse. Choose **New game** or **Continue** from your last chapter entrance. Playing online requires no installation.
+Select **English** or **简体中文** in the top right, even while the game loads. Use a desktop browser with WebGL 2 and hardware acceleration, a keyboard and a mouse.
 
-[![Last Harbor: Departure — the game's title screen over a rain-soaked container yard](docs/media/last-harbor-title.jpg)](docs/media/last-harbor-title.png)
+[![Last Harbor: Departure title screen](docs/media/last-harbor-title-en.jpg)](https://lastharbor.zhuiguang.tech/)
 
 ## New in v1.1
 
@@ -23,7 +23,7 @@ Use a desktop browser with WebGL 2 and hardware acceleration, a keyboard and a m
 
 Last Harbor: Departure is a complete, single-player story about surviving a night inside a sealed cargo port. Move between cramped container lanes, exposed loading yards and industrial control corridors, with limited ammunition and machinery that still answers to somebody.
 
-The five chapters form one continuous campaign. Chapter briefings, dialogue, radio transmissions and HUD messages carry the story through to its conclusion. Choose **English** or **简体中文** in Settings on the title or pause screen. Language changes take effect immediately.
+The five chapters form one continuous campaign. Chapter briefings, dialogue, radio transmissions and HUD messages carry the story through to its conclusion. Settings includes the language selector, controls and credits. Replay completed chapter briefings from the pause menu.
 
 The game expands on **Saltline**, the game from [Felix Rieseberg's](https://github.com/felixrieseberg) Claude Fable 5.2 experiment. Its harbor environment and core rendering and game technology remain the foundation of this adaptation. See [Credits](CREDITS.md) for the original game, Chinese localization and added assets.
 
@@ -70,7 +70,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local game](http://127.0.0.1:4181/) or [the campaign entry](http://127.0.0.1:4181/campaign/). Both lead to the title screen. Leave the terminal open and press **Ctrl+C** to stop the server. If the port is busy, run `HARBOR_PORT=4182 npm run dev` on macOS or Linux and open [port 4182](http://127.0.0.1:4182/).
+Open [http://127.0.0.1:4181/](http://127.0.0.1:4181/) and choose **New game**. Leave the terminal open and press **Ctrl+C** to stop the server. If the port is busy, run `HARBOR_PORT=4182 npm run dev` on macOS or Linux and open [port 4182](http://127.0.0.1:4182/).
 
 `npm run dev` builds once and starts the preview. Stop and rerun it after editing the source. Use `npm start` to serve an existing build. Saves are separate for the public site, localhost and each port.
 
