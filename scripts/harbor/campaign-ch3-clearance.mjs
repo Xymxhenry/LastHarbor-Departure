@@ -156,7 +156,7 @@ export function installChapter3Clearance(g,{createVisual,deployments,narrative,o
     m.path=route.path;return true
   }
   function move(m,goal,dt,speed){
-    const pos=m.target.actor.pos,nav=g.physics.nav
+    const pos=m.target.actor.pos,nav=navigation.ground??g.physics.nav
     if(!goal||horizontal(pos,goal)<=p.arrival)return false
     if(m.nextPlan<=0&&(!m.path.length||!m.plannedGoal||horizontal(m.plannedGoal,goal)>p.goalChange))plan(m,goal)
     let remaining=Math.min(dt,p.maxMoveSeconds),moved=false
@@ -389,6 +389,7 @@ export function installChapter3Clearance(g,{createVisual,deployments,narrative,o
         }})
       m.target.actor.id=m.id;m.target.actor.type='clearance'
       if(combat)m.unregister=combat.register({actor:m.target.actor,kind:'soldier',committed:()=>shooting(m),
+        following:()=>m.memory>0&&m.path.length>0&&m.state==='INVESTIGATE',
         collider:()=>({position:m.target.actor.pos.clone(),radius:p.radius,height:p.height}),
         eye:()=>m.visual.getEye(),forward:()=>m.visual.getForward()})
     }
