@@ -2,13 +2,26 @@
 
 Last Harbor: Departure 在本地预编译，由 GitHub Pages 托管静态文件。源码保留在 `main`，`gh-pages` 只存放发布包，并拥有独立提交历史。GitHub 无需执行 npm 安装或游戏构建。
 
-正式地址：**https://lastharbor.zhuiguang.tech/**
+[在线试玩](https://lastharbor.zhuiguang.tech/) · [完整战役入口](https://lastharbor.zhuiguang.tech/campaign/) · [更新记录](../CHANGELOG.md)
 
 源码仓库：[zhuiguang49/LastHarbor-Departure](https://github.com/zhuiguang49/LastHarbor-Departure)
 
-## 两种构建模式
+## 本地快速启动
 
-所有命令在独立的 `LastHarbor/` 仓库执行，需要 Node.js 20+、npm 和 Git。
+安装 Git、Node.js 20 或更高版本和 npm。在终端中执行以下命令。
+
+```sh
+git clone https://github.com/zhuiguang49/LastHarbor-Departure.git
+cd LastHarbor-Departure
+npm ci
+npm run dev
+```
+
+打开 [http://127.0.0.1:4181/](http://127.0.0.1:4181/)。选择「开始行动」应进入第一章。按 Ctrl+C 停止预览。`npm run dev` 构建一次后提供静态服务，改动源码后需再次启动。端口由环境变量 `HARBOR_PORT` 控制。存档按浏览器和站点来源隔离。
+
+## 选择构建模式
+
+以下命令均在仓库根目录执行。自行部署到其他站点根路径时，运行 `npm run build`，将 `dist/` 的全部内容复制到静态服务器的站点根目录。使用 HTTP 或 HTTPS，保留原始文件名、目录结构和隐藏文件。确保 `.mjs` 返回 JavaScript 类型，`.glb` 和 `.ogg` 返回实际资源。
 
 | 用途 | 命令 | 包内 base | CNAME | 本地预览 |
 | --- | --- | --- | --- | --- |
@@ -27,7 +40,7 @@ npm test
 npm start
 ```
 
-访问根地址或 `/campaign/`，都应进入完整战役标题界面。点击“开始行动”检查第一章报幕。首次点击画布获取鼠标锁定；音频由用户交互初始化。
+访问根地址或 `/campaign/`，都应进入完整战役标题界面。点击“开始行动”检查第一章报幕。捕获模式下点击画布获取鼠标锁定。自由光标模式无需锁定。音频由用户交互初始化。
 
 在另一个终端运行真实 Google Chrome 检查（需已安装 Chrome）：
 
@@ -121,7 +134,15 @@ DNS 应指向 `zhuiguang49.github.io.`。在 Settings → Pages 查看域名检�
 
 ## 后续更新
 
-在开发主仓库完成开发后，将审核过的变化同步到独立发行工程。在 `LastHarbor/` 的 `main` 审查并提交，再依次执行正式构建、测试、静态预览、Chrome smoke、Pages dry-run 和 prepare，最后由维护者推送两个分支。继续使用相同的自定义域名构建，CNAME 会随每次发布重新生成。
+先在 `main` 审查并提交源码。按上面的流程构建、验证并推送两个分支。只更新 `main` 时，线上仍运行旧的静态包。更新站点时使用自定义域名构建，`CNAME` 会随每次发布重新生成。
+
+发布后用以下命令核对远端提交和线上清单。清单与本地构建的 SHA-256 一致后，再用浏览器测试标题页、第一章开场、语言切换和地图。若清单不同，先检查 Pages 部署状态和缓存。
+
+```sh
+git ls-remote --heads origin main gh-pages
+curl -fsSL --create-dirs https://lastharbor.zhuiguang.tech/release-manifest.json -o .local/live-manifest.json
+node -e "const fs = require('node:fs'), hash = p => require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex'); require('node:assert/strict').equal(hash('dist/release-manifest.json'), hash('.local/live-manifest.json'))"
+```
 
 ## 排查
 

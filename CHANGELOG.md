@@ -1,0 +1,23 @@
+# Last Harbor: Departure · 更新记录 / Release notes
+
+[在线试玩 / Play online](https://lastharbor.zhuiguang.tech/) · [中文指南](README.zh-CN.md) · [English guide](README.md)
+
+## 1.1.0 · 2026-12-12
+
+### 简体中文
+
+- **探索与存档**　按 M 打开港区地图和任务记录。地图标出目的地、已发现的设施与补给，路线由玩家选择。退出后可从最近的章节入口继续。存档保存在当前浏览器中。
+- **黑箱堆场**　进入第一条货道前可以折返补给。三座带绿色十字的岗亭可选，进入后感染者会散开。绕过岗亭也能触发后续遭遇。
+- **追逐**　感染者会根据脚步、落地声和视线更新目标位置。站在箱子上时，它们会接近能到达的边缘。七号泊位的感染者能沿货柜与仓库楼梯上下追赶，也能从桥下绕到楼梯口。
+- **交战节奏**　清场人员和感染者受到非致命伤害时仍可完成攻击。第五章的机械猎狗和无人机受击后能继续交战。第三章的狙击手会转身观察不同方向。无人机被摧毁后，残骸不再造成延迟伤害。
+- **语言与画面**　加入中英文切换、三档地图引导、鼠标模式和自动画质。调整首章资源加载和画质切换时机。按 F3 查看本地性能数据。
+
+### English
+
+- **Exploration and saves**　Press M to see objectives, discovered facilities and supplies. Choose your own route. Continue restores the latest chapter entrance in the same browser.
+- **Blackbox Yard**　You have time to return for supplies before entering the first lane. The three marked guard booths break pursuit. All encounters can still trigger if you bypass the booths.
+- **Pursuit**　Infected follow sight, footsteps and landings. They can approach the edge of a crate, take either stairway at Berth 7 and find the stairs from beneath the bridge.
+- **Encounters**　Clearance personnel and infected can finish an attack after taking a nonlethal hit. In Chapter 5, hounds and drones can stay engaged when hit. The Chapter 3 sniper scans multiple approaches. Destroyed drones no longer deal delayed crash damage.
+- **Language and graphics**　Switch between English and Simplified Chinese, choose from three guidance levels and adjust mouse look or adaptive quality. Chapter 1 loads assets in stages. Press F3 for local performance data.
+
+[导航 / Map](docs/NAVIGATION.md) · [感染者 / Infected](docs/INFECTED-AI.md) · [交战 / Combat](docs/COMBAT.md) · [画面与性能 / Graphics](docs/GRAPHICS.md)

@@ -6,9 +6,18 @@
 
 **一款设定于雨夜工业港口的五章第一人称生存恐怖游戏。躲过感染者与敌对安保力量，重启港务设施，在天亮前寻找离开的路。**
 
+**[在线试玩 · 完整五章](https://lastharbor.zhuiguang.tech/)**　·　[实机视频](#实机视频)　·　[本地部署](#本地运行)　·　[操作说明](#操作说明)　·　[更新记录](CHANGELOG.md)
+
+使用开启硬件加速、支持 WebGL 2 的桌面浏览器，配合键盘和鼠标游玩。打开游戏后选择「开始行动」。已有存档时，选择「继续上次行动」可回到最近的章节入口。在线试玩无需安装 Node.js。
+
 [![《末港：今夜离港》实机标题画面：暴雨中的集装箱堆场](docs/media/last-harbor-title.jpg)](docs/media/last-harbor-title.png)
 
-**[在线试玩](https://lastharbor.zhuiguang.tech/)** · [实机视频](docs/media/gameplay.mp4) · [本地运行](#本地运行) · [致谢](CREDITS.md)
+## v1.1 新增内容
+
+- **自己选路。** 按 **M** 查看地图和任务记录。金色菱形标出目的地，蓝色加号标出补给。地图不预设路线。
+- **更有余地的开局。** 第二章进入货道后才会惊动第一批感染者。你可以先折返补给，也可以绕过三座岗亭。
+- **高处也有追兵。** 七号泊位的感染者会沿货柜和仓库的楼梯追上来。跳跃或站上箱子时，它们仍会追踪你。
+- **中英双语与画面设置。** 标题页和暂停菜单都能切换语言、引导强度和鼠标模式。自动画质可选 30 或 60 FPS 目标。
 
 ## 游戏简介
 
@@ -52,16 +61,18 @@
 
 ## 本地运行
 
-需要 **Node.js 20 或更新版本**、npm，以及支持 **WebGL 2** 并开启硬件加速的桌面浏览器。
+需要 **Git、Node.js 20 或更高版本和 npm**。在终端中依次运行以下命令。
 
 ```sh
+git clone https://github.com/zhuiguang49/LastHarbor-Departure.git
+cd LastHarbor-Departure
 npm ci
 npm run dev
 ```
 
-打开 **http://127.0.0.1:4181/campaign/** ，根地址 **http://127.0.0.1:4181/** 也会进入同一完整战役。
+打开 [本地试玩](http://127.0.0.1:4181/) 或 [完整战役入口](http://127.0.0.1:4181/campaign/)。两者都从标题页开始。保持终端运行，按 **Ctrl+C** 停止服务器。端口被占用时，在 macOS 或 Linux 上运行 `HARBOR_PORT=4182 npm run dev`，改用 [4182 端口](http://127.0.0.1:4182/)。
 
-在捕获模式下，若画面提示点击以恢复视角，第一次点击只用于获取鼠标锁定。
+`npm run dev` 会构建一次并启动预览。修改源码后，停止服务器并重新执行该命令。仅重新启动已有构建时可用 `npm start`。本地与在线试玩的存档相互独立，切换端口也会使用另一份存档。
 
 ### 回到港区
 
@@ -73,27 +84,19 @@ npm run dev
 
 自动画质按实际游玩帧时间调整，以 30 或 60 FPS 为目标。纹理和湿地遮罩分辨率在重新加载后生效。按 **F3** 开关性能面板，可从高级画面设置导出本地 JSON 报告。详见[画质设置和 Windows 排查指南](docs/GRAPHICS.md)。
 
-### 构建与预览
+### 静态部署
 
-```sh
-npm run build
-npm start
-```
+在项目根目录选择一种构建方式。每次构建都会重建 `dist/`。运行 `npm start` 可预览上一次构建。
 
-构建产物位于 `dist/`，预览地址为 **http://127.0.0.1:4181/** ，请通过 HTTP 访问，不要使用 `file://` 直接打开 HTML。
+| 部署位置 | 构建命令 | 挂载路径 |
+| --- | --- | --- |
+| 本地或自有静态站点 | `npm run build` | `/` |
+| 本项目正式域名 | `npm run build:pages` | `/`，内含 `lastharbor.zhuiguang.tech` 的 `CNAME` |
+| GitHub Pages 项目子路径 | `npm run build:pages:project` | `/LastHarbor-Departure/` |
 
-为正式自定义域名 `https://lastharbor.zhuiguang.tech/` 构建：
+把 `dist/` 中的全部内容部署到对应路径，保留目录结构和隐藏文件。请通过 HTTP 或 HTTPS 打开，确保服务器按 JavaScript 类型返回 `.mjs`。直接双击构建目录中的 HTML 会导致模块或素材加载失败。
 
-```sh
-npm run build:pages
-npm start
-```
-
-预览地址为 **http://127.0.0.1:4181/**。这个发布包使用根路径 `/`，并包含域名配置 `CNAME`。
-
-GitHub Pages 项目路径备用包使用 `npm run build:pages:project` 构建，再运行 `npm start`，访问 **http://127.0.0.1:4181/LastHarbor-Departure/**。这个包使用 `/LastHarbor-Departure/`，不包含 `CNAME`。
-
-维护者可参阅[部署说明](docs/DEPLOYMENT.md)，了解分支准备、GitHub Pages 与 DNS 配置。[源码仓库](https://github.com/zhuiguang49/LastHarbor-Departure)。
+本仓库的 `main` 保存源码，`gh-pages` 保存线上静态文件。详见[部署与上线检查](docs/DEPLOYMENT.md)。
 
 ## 操作说明
 
@@ -128,9 +131,9 @@ GitHub Pages 项目路径备用包使用 `npm run build:pages:project` 构建，
 
 依次运行 `npm ci`、`npm run build`、`npm test` 和 `npm run test:release`。安装 Chrome 后，在另一终端保持 `npm start` 运行，再执行 `npm run test:browser`。用 `npm run benchmark` 采集第一章固定场景的性能样本。
 
-本地预览运行时，执行 `node scripts/release/campaign-browser.mjs` 可从新游戏连续回放到结算。设定 `HARBOR_LANG=zh-CN` 可切换为中文。测试使用固定时钟并跳过中间的 3D 绘制。运行条件和实机检查详见[验收记录](docs/V1.1-QA.md)。
+本地预览运行时，执行 `node scripts/release/campaign-browser.mjs` 可从新游戏连续回放到结算。设定 `HARBOR_LANG=zh-CN` 可切换为中文。测试使用固定时钟并跳过中间的 3D 绘制。运行条件和实机检查详见[RC3 验收记录](docs/V1.1-QA.md)。
 
-- [架构、五章验收与待测项目](docs/V1.1-QA.md)
+- [v1.1 更新记录](CHANGELOG.md) · [五章验收](docs/V1.1-QA.md) · [地图与关卡复测](docs/V1.1-RC4.md)
 - [第二章改动](docs/CH2-GAMEPLAY.md) · [感染者 AI](docs/INFECTED-AI.md) · [战斗](docs/COMBAT.md)
 - [地图导航](docs/NAVIGATION.md) · [本地化](docs/LOCALIZATION.md) · [性能前后对比](docs/PERFORMANCE.md)
 

@@ -6,9 +6,18 @@ English | [简体中文](README.zh-CN.md)
 
 **A five-chapter first-person survival horror game set in a rain-soaked industrial harbor. Survive infected workers and hostile security forces, restore the port's infrastructure, and find a way out before dawn.**
 
+**[Play online · All five chapters](https://lastharbor.zhuiguang.tech/)** · [Gameplay](#gameplay-video) · [Run locally](#getting-started) · [Controls](#controls) · [Release notes](CHANGELOG.md)
+
+Use a desktop browser with WebGL 2 and hardware acceleration, a keyboard and a mouse. Choose **New game** or **Continue** from your last chapter entrance. Playing online requires no installation.
+
 [![Last Harbor: Departure — the game's title screen over a rain-soaked container yard](docs/media/last-harbor-title.jpg)](docs/media/last-harbor-title.png)
 
-**[Play Online](https://lastharbor.zhuiguang.tech/)** · [Gameplay video](docs/media/gameplay.mp4) · [Run locally](#getting-started) · [Credits](CREDITS.md)
+## New in v1.1
+
+- **Choose your route.** Press **M** for the map and objective log. Gold diamonds mark destinations and blue crosses mark supplies. The path is up to you.
+- **Time to prepare.** The first group in Chapter 2 wakes as you enter the lanes. You can double back for supplies and bypass any of the three guard booths.
+- **Pursuit across levels.** Infected can follow you up the yard and warehouse stairs at Berth 7. They also keep track of you when you jump or climb onto a crate.
+- **Language and performance settings.** Switch between English and Simplified Chinese, change guidance and mouse look, or set a 30 or 60 FPS target for adaptive graphics.
 
 ## About the game
 
@@ -44,7 +53,7 @@ Reaching the waterfront means crossing a harbor whose power, gates and fuel syst
 - **Different threats.** Infected workers, armed clearance personnel, robotic hounds, drones and snipers call for different use of space and cover.
 - **Faction combat.** In later encounters, infected and security forces can attack one another. A changing fight can create a brief opening to move.
 - **Infrastructure as a way out.** Power, warehouse access, authorization overrides and fuel transfer make the harbor's facilities part of survival.
-- **Play in a desktop browser.** Three.js and WebGL 2 power the game; use a keyboard and mouse. No separate game client is required.
+- **Play in a desktop browser.** Three.js and WebGL 2 power the game. Use a keyboard and mouse. No separate game client is required.
 
 ## Gameplay video
 
@@ -52,16 +61,18 @@ Reaching the waterfront means crossing a harbor whose power, gates and fuel syst
 
 ## Getting started
 
-Requires **Node.js 20 or newer**, npm, and a desktop browser with **WebGL 2** and hardware acceleration enabled.
+Install **Git, Node.js 20 or later and npm**. From a terminal, run the following commands.
 
 ```sh
+git clone https://github.com/zhuiguang49/LastHarbor-Departure.git
+cd LastHarbor-Departure
 npm ci
 npm run dev
 ```
 
-Open **http://127.0.0.1:4181/campaign/**. The root URL, **http://127.0.0.1:4181/**, opens the same complete campaign.
+Open [the local game](http://127.0.0.1:4181/) or [the campaign entry](http://127.0.0.1:4181/campaign/). Both lead to the title screen. Leave the terminal open and press **Ctrl+C** to stop the server. If the port is busy, run `HARBOR_PORT=4182 npm run dev` on macOS or Linux and open [port 4182](http://127.0.0.1:4182/).
 
-In Capture mode, if prompted, click the canvas once to regain mouse look. That click only captures the pointer.
+`npm run dev` builds once and starts the preview. Stop and rerun it after editing the source. Use `npm start` to serve an existing build. Saves are separate for the public site, localhost and each port.
 
 ### Returning to the harbor
 
@@ -73,27 +84,19 @@ At the entrance to the Blackbox Yard, you can return to the gate for supplies be
 
 Auto graphics adjusts quality during play toward a 30 or 60 FPS target. Reload after changing texture or wet ground mask resolution. Press **F3** for diagnostics and export a local JSON report from Advanced graphics. See [Graphics and performance](docs/GRAPHICS.md).
 
-### Build and preview
+### Static hosting
 
-```sh
-npm run build
-npm start
-```
+Choose one build for your server. Each command replaces `dist/`. Run `npm start` to preview the most recent build.
 
-This generates `dist/` and serves it at **http://127.0.0.1:4181/**. Use HTTP rather than opening the HTML with `file://`.
+| Destination | Build | Mount path |
+| --- | --- | --- |
+| Local preview or your own static host | `npm run build` | `/` |
+| This project's custom domain | `npm run build:pages` | `/`, includes the `CNAME` for `lastharbor.zhuiguang.tech` |
+| GitHub Pages project site | `npm run build:pages:project` | `/LastHarbor-Departure/` |
 
-For the custom-domain release at `https://lastharbor.zhuiguang.tech/`:
+Serve the entire contents of `dist/` at the matching path, including hidden files. Preserve the directory structure and serve `.mjs` as JavaScript. Use HTTP or HTTPS. Opening the built HTML directly from disk can block modules and assets.
 
-```sh
-npm run build:pages
-npm start
-```
-
-Preview at **http://127.0.0.1:4181/**. This package uses base `/` and includes the domain's `CNAME`.
-
-For the GitHub Pages project-path fallback, use `npm run build:pages:project`, then `npm start` and open **http://127.0.0.1:4181/LastHarbor-Departure/**. This package uses base `/LastHarbor-Departure/` and has no `CNAME`.
-
-Maintainers: see [Deployment](docs/DEPLOYMENT.md) for branch preparation, GitHub Pages and DNS setup. [Source repository](https://github.com/zhuiguang49/LastHarbor-Departure).
+This repository keeps source on `main` and publishes static files from `gh-pages`. See the [deployment and verification guide](docs/DEPLOYMENT.md).
 
 ## Controls
 
@@ -117,7 +120,7 @@ Maintainers: see [Deployment](docs/DEPLOYMENT.md) for branch preparation, GitHub
 | Wheel or + / − on the map | Zoom |
 | Space / Esc on the map | Recenter / return to the game |
 | F3 | Toggle performance diagnostics |
-| ← / → or Space during story screens | Previous / next page; Space advances |
+| ← / → or Space during story screens | Previous / next page. Space advances. |
 | Enter on the final story page | Confirm / continue |
 
 Weapons must be picked up separately. Follow the on-screen confirmation prompt for briefings and dialogue.
@@ -128,9 +131,9 @@ In Settings, Mouse look defaults to Auto. It uses a free cursor on detected soft
 
 Run `npm ci`, `npm run build`, `npm test` and `npm run test:release`. For browser checks, leave `npm start` running in another terminal and run `npm run test:browser` with Chrome installed. Use `npm run benchmark` for the repeatable Chapter 1 sample.
 
-With the local preview running, use `node scripts/release/campaign-browser.mjs` for a continuous input replay. Set `HARBOR_LANG=zh-CN` for Chinese. It runs on a fixed clock and skips intermediate 3D draws. See the [QA report](docs/V1.1-QA.md) for the conditions and manual checks.
+With the local preview running, use `node scripts/release/campaign-browser.mjs` for a continuous input replay. Set `HARBOR_LANG=zh-CN` for Chinese. It runs on a fixed clock and skips intermediate 3D draws. See the [RC3 test report](docs/V1.1-QA.md) for the conditions and manual checks.
 
-- [Release checks, architecture and remaining device tests](docs/V1.1-QA.md)
+- [v1.1 release notes](CHANGELOG.md) · [Campaign QA](docs/V1.1-QA.md) · [Map and encounter checks](docs/V1.1-RC4.md)
 - [Blackbox Yard](docs/CH2-GAMEPLAY.md) · [Infected AI](docs/INFECTED-AI.md) · [Combat](docs/COMBAT.md)
 - [Navigation](docs/NAVIGATION.md) · [Localization](docs/LOCALIZATION.md) · [Performance comparison](docs/PERFORMANCE.md)
 

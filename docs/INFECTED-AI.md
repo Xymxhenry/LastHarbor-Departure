@@ -19,6 +19,14 @@ In the yard, the three original groups each contain nine ordinary infected and t
 - Each chapter-two update permits two high-level plans across all cohorts, of which at most one has a goal farther than 24 m. Short plans can still need corridor repair. All sections together may use at most eight native path queries per update. If a plan needs more, the actor retries on a later update, retaining completed queries on the same grid. A deferred query cannot mark an edge as blocked. The cache holds at most 256 exact native query results per planner and expires on grid rebuild. The overlay reports native query count and total planner duration. Rotating actor order, temporary approach reservations, two-second congestion penalties, direct clear chords and per-grid edge caching spread the work. The planner falls back to queuing when a single aisle is available. Invalid endpoints and blocked legs cannot authorize direct movement. If the player can stand closer to a wall than the infected grid permits, the planner checks physical sight to nearby walkable slots. The infected still travels to the selected slot through the grid and capsule solver.
 - Chapter four shares the ordinary controller. Chapter five receives observations via its faction registry only. The shared damage bridge preserves the combat pose and timing through ordinary damage. Death, pause, target changes and shelter protection still cancel contact.
 
+## Elevated targets and the Berth 7 stairs
+
+Jumping and landing can move a player across the observer’s field of view between two perception samples. An infected actor can reacquire a previously detected player nearby and retain an elevated observation for up to eight seconds. The actor still needs a sight or sound cue to learn a new position. A solid obstacle can block the view. When the player stands on an isolated crate, the pursuer looks for a reachable point near its edge.
+
+The ground grid stores one cell per horizontal location, so it cannot distinguish the bridge from the passage below. In Chapter 5, the infected controller uses the ground planner to reach a stair entrance and the physical capsule to climb each tread. It checks vertical separation before deciding it has arrived. Both the container yard and the warehouse support descent along the same stairs.
+
+Run `node --test scripts/harbor/campaign-ch5-pursuit.check.mjs` to exercise both ascents and descents, jumping, the crate edge and a player directly above an infected actor under the bridge.
+
 ## Reproduction
 
 Use Node 24 or later for per-thread timing. Run these commands from the updated checkout after installing dependencies in both it and a separate checkout of `1223af9`. The positional argument selects that baseline. The last invocation disables only the new collision index in the updated diagnostic.

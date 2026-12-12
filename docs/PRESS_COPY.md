@@ -40,4 +40,5 @@ Last Harbor: Departure follows an emergency maintenance technician through the s
 
 - [Compressed actual title screen / 压缩实机标题画面](media/last-harbor-title.jpg) · [Full-size PNG / 完整尺寸 PNG](media/last-harbor-title.png)
 - [Gameplay video / 实机游玩视频（1:14）](media/gameplay.mp4)
-- Planned online address / 计划在线地址：https://zhuiguang49.github.io/LastHarbor-Departure/
+- [Play online / 在线试玩](https://lastharbor.zhuiguang.tech/)
+- [v1.1 release notes / 更新记录](../CHANGELOG.md)
