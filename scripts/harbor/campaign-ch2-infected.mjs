@@ -20,6 +20,14 @@ export function infectedHearingRadius(kind,{crouching=false,sprint=false,occlude
   return radius*(occluded?(kind==='gun'?.72:.33):1)
 }
 
+// Reacquire a previously detected player across a change in elevation.
+// A short jump near the observer can cross its entire forward cone. These
+// tests still require real line of sight and never reveal a hidden position.
+export function elevatedPursuit(from,to) {
+  return Math.max(from.y,to.y)>.36
+}
+export const elevatedMemory=8
+
 export function createChapter2Infected(g, {
   spawn,instance,animation,target,voice,moveCapsule=(...args)=>g.physics.moveCapsule(...args),
   approachGoal=point=>point,retreatGoal=point=>point,allowed=()=>true,canSense=()=>true,
@@ -51,7 +59,9 @@ export function createChapter2Infected(g, {
   const live=()=>enabled && !disposed && g.game.state==='playing' && g.player.alive && g.player.enabled && actor.alive
   const horizontal=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
   const record=(type,data={})=>{events.push({type,time:clock,...data});if(events.length>64)events.shift()}
-  const clearPath=()=>{path=[];pathIndex=0;plannedGoal=null;blockedTime=0}
+  let stairs=null
+  const stairLeg=index=>stairs && (index<stairs.groundStart || index>=stairs.groundEnd)
+  const clearPath=()=>{stairs=null;path=[];pathIndex=0;plannedGoal=null;blockedTime=0}
   const inSection=v=>v.x>=section.bounds.minX && v.x<=section.bounds.maxX && v.z>=section.bounds.minZ && v.z<=section.bounds.maxZ
   const role=name=>{
     if(lastRole===name)return
@@ -139,13 +149,33 @@ export function createChapter2Infected(g, {
     delta.copy(victim.pos).sub(actor.pos)
     const distance=delta.length();delta.y=0
     forward.set(-Math.sin(root.rotation.y),0,-Math.cos(root.rotation.y))
-    visible=distance<=p.sightRadius && (delta.lengthSq()<1e-8 || delta.normalize().dot(forward)>=Math.cos(p.fovDegrees*Math.PI/360)) && g.physics.lineOfSight(eye,victim.eye)
+    const high=elevatedPursuit(actor.pos,victim.pos)
+    const following=high && (tracking || clock<awareUntil || lastSeen && clock-lastSeen.time<elevatedMemory)
+    const near=following && delta.lengthSq()<3.5*3.5
+    const inRange=distance<=p.sightRadius+(following?4:0)
+    const facing=near || delta.lengthSq()<1e-8 || delta.normalize().dot(forward)>=Math.cos(p.fovDegrees*Math.PI/360)
+    visible=inRange && facing && (g.physics.lineOfSight(eye,victim.eye) ||
+      high && g.physics.lineOfSight(eye,source.copy(victim.pos).setY(victim.pos.y+(victim.crouching ? .62 : 1))))
     if(visible)lastSeen={position:victim.pos.clone(),time:clock}
   }
-  const memory=()=>!lastSeen?lastHeard:!lastHeard?lastSeen:lastSeen.time>=lastHeard.time?lastSeen:lastHeard
+  const memory=()=>!lastSeen?lastHeard:!lastHeard?lastSeen:lastSeen.time>lastHeard.time?lastSeen:lastHeard
   function failPath(reason) {
     navStats.failures++;navStats.lastFailure=reason;clearPath()
     record('path-failed',{reason,goal:goal?.toArray()??null})
+  }
+  // On an isolated raised obstacle the last observation can be inside a
+  // blocked ground cell. Approach the visible rim without moving the actual
+  // observation or accepting the native planner's arbitrary replacement.
+  function approachRim(point){
+    const bearing=Math.atan2(actor.pos.z-point.z,actor.pos.x-point.x)
+    const rim=point.clone(),head=point.clone();head.y+=1.25
+    for(const offset of [0,1,-1,2,-2,3,-3,4])for(const radius of [1,1.6,2.3,3.2,4.6]){
+      const angle=bearing+offset*Math.PI/4
+      rim.set(point.x+radius*Math.cos(angle),0,point.z+radius*Math.sin(angle))
+      if(!inSection(rim)||!allowed(rim)||!g.physics.nav.isWalkable(rim.x,rim.z))continue
+      if(g.physics.lineOfSight(source.copy(rim).setY(1.5),head))return rim
+    }
+    return null
   }
   function plan() {
     const nav=g.physics.nav
@@ -153,17 +183,22 @@ export function createChapter2Infected(g, {
     nextPlan=clock+p.repathSeconds+phase*.18
     // Native findPath silently replaces blocked endpoints up to 12 cells away.
     // Reject those before querying, and verify the returned endpoint and every leg.
-    if(!nav.isWalkable(actor.pos.x,actor.pos.z)||!nav.isWalkable(goal.x,goal.z)){failPath('unwalkable-endpoint');return}
-    const route=navigation?.findPath(actor.pos,goal,spawn.id)
+    const elevated=navigation?.stairs?.(actor.pos,goal)
+    const rim=elevated===undefined && goal.y>.36 && !nav.isWalkable(goal.x,goal.z) ? approachRim(goal) : null
+    const end=rim??goal
+    if(elevated===undefined && (!nav.isWalkable(actor.pos.x,actor.pos.z)||!nav.isWalkable(end.x,end.z))){failPath('unwalkable-endpoint');return}
+    const route=elevated===undefined?navigation?.findPath(actor.pos,end,spawn.id):elevated
     if(navigation?.deferred){nextPlan=clock;navStats.lastFailure=null;return}
     plannedGoal=goal.clone();path=[];pathIndex=0
-    const result=navigation?route?.path:nav.findPath(actor.pos,goal)
+    stairs=elevated??null
+    const result=navigation?route?.path:nav.findPath(actor.pos,end)
     navStats.strategy=route?.kind??'native-local';navStats.intermediate=route?.intermediate??[]
     if(!result?.length){failPath('no-path-with-native-9000-budget');return}
     navStats.lastEndpoint=result.at(-1).toArray()
-    if(horizontal(result.at(-1),goal)>.05){failPath('replaced-endpoint');return}
+    if(!stairs && horizontal(result.at(-1),end)>.05){failPath('replaced-endpoint');return}
     let from=actor.pos
-    for(const point of result) {
+    for(const [i,point] of result.entries()) {
+      if(stairLeg(i)){from=point;continue}
       if(!nav.isWalkable(point.x,point.z)||!nav.clearLine(from,point)){failPath('blocked-path-leg');return}
       // A pursuer can be outside its home circle when search ends. Its real
       // return path must remain usable; only patrols starting at home are local.
@@ -173,24 +208,38 @@ export function createChapter2Infected(g, {
     path=result.map(point=>point.clone());blockedTime=0;navStats.lastFailure=null
     record('path',{goal:goal.toArray(),points:path.map(point=>point.toArray())})
   }
+  function reached(point){
+    return horizontal(actor.pos,point)<=p.arrival && Math.abs(actor.pos.y-point.y)<=.65
+  }
   function move(dt,speed) {
-    if(!goal || horizontal(actor.pos,goal)<=p.arrival)return
-    if(clock>=nextPlan && (!path.length || pathIndex>=path.length || !plannedGoal || horizontal(plannedGoal,goal)>=p.goalChange)){
+    if(!goal || reached(goal))return
+    if(clock>=nextPlan && (!path.length || pathIndex>=path.length || !plannedGoal || horizontal(plannedGoal,goal)>=p.goalChange || Math.abs(plannedGoal.y-goal.y)>.65)){
       if(requestPlan(horizontal(actor.pos,goal)))plan()
     }
-    if(pathIndex>=path.length)return
+    if(pathIndex>=path.length){
+      if(goal.y>.36&&path.length&&horizontal(actor.pos,goal)>.08){
+        const yaw=Math.atan2(actor.pos.x-goal.x,actor.pos.z-goal.z)
+        const turn=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))
+        root.rotation.y+=Math.max(-p.turnSpeed*dt,Math.min(p.turnSpeed*dt,turn))
+      }
+      return
+    }
     let remaining=dt
     while(remaining>1e-6 && pathIndex<path.length) {
       const waypoint=path[pathIndex]
-      // Dynamic collision/nav changes invalidate the leg immediately, before movement.
-      if(!g.physics.nav.isWalkable(waypoint.x,waypoint.z)||!g.physics.nav.clearLine(actor.pos,waypoint)){failPath('path-leg-invalidated');break}
+      // A stair route has already checked the entire ground segment. Sampling
+      // a shrinking part of it can round onto a different, blocked bridge cell.
+      // Keep live endpoint checks and capsule collisions on every step.
+      const onStairs=stairLeg(pathIndex)
+      if(!onStairs && (!g.physics.nav.isWalkable(waypoint.x,waypoint.z)||(!stairs && !g.physics.nav.clearLine(actor.pos,waypoint)))){failPath('path-leg-invalidated');break}
       delta.copy(waypoint).sub(actor.pos);delta.y=0
       const distance=delta.length()
       if(distance<.04){pathIndex++;continue}
-      const slice=Math.min(.05,remaining,distance/speed),yaw=Math.atan2(-delta.x,-delta.z)
+      const stepSpeed=onStairs?Math.min(speed,p.chaseSpeed):speed
+      const slice=Math.min(.05,remaining,distance/stepSpeed),yaw=Math.atan2(-delta.x,-delta.z)
       const turn=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))
       root.rotation.y+=Math.max(-p.turnSpeed*slice,Math.min(p.turnSpeed*slice,turn))
-      before.copy(actor.pos);velocity.copy(delta).multiplyScalar(speed/distance);velocity.y=-9.81*slice
+      before.copy(actor.pos);velocity.copy(delta).multiplyScalar(stepSpeed/distance);velocity.y=-9.81*slice
       const result=moveCapsule(actor.pos,velocity,slice,p.radius,p.height,true)
       const travelled=horizontal(before,actor.pos)
       motion.lastDistance+=travelled;motion.hitWall ||= !!result?.hitWall
@@ -296,7 +345,7 @@ export function createChapter2Infected(g, {
       disengage();steps.length=shots.length=0;playerSample.copy(g.player.pos)
     }else{
       protectedTarget=false
-      if(lastHeard?.kind==='alert' && clock-lastHeard.time>p.groupMemory)lastHeard=null
+      if(lastHeard?.kind==='alert' && clock-lastHeard.time>(elevatedPursuit(actor.pos,lastHeard.position)?elevatedMemory:p.groupMemory))lastHeard=null
       hear(dt);see()
       if(visible)onClue({kind:'seen',position:lastSeen.position,time:clock})
       else if(lastHeard?.time===clock && lastHeard.kind!=='alert')onClue({kind:lastHeard.kind,position:lastHeard.position,time:clock})
@@ -319,14 +368,22 @@ export function createChapter2Infected(g, {
       goal=known?approachGoal(known.position.clone()):null
       chaseSpeed=victim&&horizontal(actor.pos,victim.pos)>p.sprintDistance?p.sprintSpeed:p.chaseSpeed
       if(!startAttack() && goal && victim){
-        const distance=horizontal(actor.pos,victim.pos),stopDistance=tracking&&!g.physics.lineOfSight(eye,source)?0:p.attackDistance
-        if(distance>stopDistance)move(dt,Math.min(chaseSpeed,(distance-stopDistance)/dt))
+        const distance=horizontal(actor.pos,victim.pos)
+        // Under a walkway the same XZ can be an entire storey away.
+        const vertical=Math.abs(actor.pos.y-victim.pos.y)>.65
+        const stopDistance=tracking&&!g.physics.lineOfSight(eye,source)?0:p.attackDistance
+        if(vertical)move(dt,chaseSpeed)
+        else if(distance>stopDistance)move(dt,Math.min(chaseSpeed,(distance-stopDistance)/dt))
       }
       if(!live())return
     }else if(state==='INVESTIGATE') {
       goal=known?.position.clone()??null
-      if(!goal || horizontal(actor.pos,goal)<=p.arrival || stateTime>=p.investigateSeconds)enter('SEARCH','last-location-reached-or-expired')
-      else move(dt,p.investigateSpeed)
+      const following=known && elevatedPursuit(actor.pos,known.position) && clock-known.time<elevatedMemory
+      if(!goal || reached(goal) || stateTime>=p.investigateSeconds && !following)enter('SEARCH','last-location-reached-or-expired')
+      else {
+        const hurry=stairs && pathIndex<stairs.groundEnd && actor.pos.y<.36
+        move(dt,following?(hurry?p.sprintSpeed:p.chaseSpeed):p.investigateSpeed)
+      }
     }else if(state==='SEARCH')search(dt)
     else if(state==='RETURN')returning(dt)
     else if(state==='WANDER' && patrol)wander(dt)

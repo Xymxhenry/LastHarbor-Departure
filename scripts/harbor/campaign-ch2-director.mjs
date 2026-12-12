@@ -199,13 +199,16 @@ export function createChapter2InfectedDirector(g,{sectionId=null,asset,bank,enab
     }
     // Maintain a short-lived slot around the last credible position. Never
     // track the player's live position here; all movement still goes via plan.
-    if(state.approach && state.approachUntil>time && horizontal(state.approach,known)<1.35 &&
+    if(state.approach && state.approachUntil>time && horizontal(state.approach,known)<(known.y>.36?3.7:1.35) &&
       legal(member,state.approach) && connects(state.approach))return state.approach
     state.approach=null
     if(walkable && !legal(member,known))return null
-    for(const offset of [0,1,-1,2,-2,3,-3,4]) {
-      const angle=(state.index*3+offset)*Math.PI/4
-      const point=known.clone().add(new T.Vector3(Math.cos(angle)*1.1,0,Math.sin(angle)*1.1))
+    const raised=known.y>.36&&!walkable
+    const radii=raised?[1.1,1.75,2.5,3.5]:[1.1]
+    for(const radius of radii)for(const offset of [0,1,-1,2,-2,3,-3,4]) {
+      const angle=raised?Math.atan2(member.target.actor.pos.z-known.z,member.target.actor.pos.x-known.x)+offset*Math.PI/4:(state.index*3+offset)*Math.PI/4
+      const point=known.clone().add(new T.Vector3(Math.cos(angle)*radius,0,Math.sin(angle)*radius))
+      if(raised)point.y=0
       if(!legal(member,point) || !connects(point) || reserved(member,point))continue
       state.approach=point;state.approachUntil=time+.37+state.index%5*.04;return point
     }

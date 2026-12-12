@@ -1,4 +1,4 @@
-import { infectedHearingRadius } from './campaign-ch2-infected.mjs'
+import { infectedHearingRadius, elevatedPursuit, elevatedMemory } from './campaign-ch2-infected.mjs'
 import { rayCapsuleDistance } from './campaign-ch3-sniper-core.mjs'
 
 const senses={infected:{range:10,fov:100,memory:3},soldier:{range:32,fov:110,memory:6,gun:30},
@@ -14,13 +14,15 @@ export function createChapter5Combat(g,{active,contains}) {
   const live=r=>!!r&&r.alive()&&r.actor.alive!==false&&r.actor.active!==false&&contains(r.actor.pos)
   const record=(type,data)=>{history.push({type,time:elapsed,...data});if(history.length>160)history.shift()}
   const id=r=>r?.actor.id??(r?.kind==='player'?'player':null)
+  const memory=(observer,position)=>observer.kind==='infected' && elevatedPursuit(observer.actor.pos,position)
+    ? elevatedMemory : senses[observer.kind].memory
   function clue(observer,target,kind,position){
     if(!live(observer)||!live(target)||!hostile(observer.kind,target.kind))return
     // An off-axis hit or sound must not switch an attack already in progress.
     // Live perception, expiry and death can still invalidate the target.
-    if(observer.committed()&&live(observer.target))return
+    if(observer.committed()&&live(observer.target)&&(observer.kind!=='infected'||observer.target!==target))return
     observer.target=target;observer.observation={id:id(target),visible:false,position:position.clone(),time:elapsed,kind}
-    observer.expires=elapsed+senses[observer.kind].memory;observer.nextSense=Math.min(observer.nextSense,elapsed)
+    observer.expires=elapsed+memory(observer,position);observer.nextSense=Math.min(observer.nextSense,elapsed)
   }
   function register({actor,kind,collider,eye,forward,committed=()=>false,alive=()=>actor.alive&&actor.active!==false}) {
     if(records.has(actor))throw Error('CH5 combat actor already registered')
@@ -61,8 +63,9 @@ export function createChapter5Combat(g,{active,contains}) {
   function visible(observer,target){
     const p=senses[observer.kind],eye=observer.eye(),c=target.collider(),center=c.position.clone().add(new T.Vector3(0,c.height*.55,0))
     const d=center.clone().sub(eye),range=d.length(),flat=d.clone().setY(0),f=observer.forward().clone().setY(0)
-    if(range>p.range)return false
-    const near=company(observer.kind)&&observer.kind!=='soldier'&&range<3.5
+    const following=observer.kind==='infected'&&observer.target===target&&elevatedPursuit(observer.actor.pos,c.position)
+    if(range>p.range+(following?4:0))return false
+    const near=following&&flat.lengthSq()<3.5*3.5 || company(observer.kind)&&observer.kind!=='soldier'&&range<3.5
     const engaged=observer.kind==='hound'||observer.kind==='gull'?observer.actor.mode==='engage':false
     if(!near&&!engaged&&flat.lengthSq()>1e-8&&flat.normalize().dot(f.normalize())<Math.cos(p.fov*Math.PI/360))return false
     return [c.height*.55,c.height-.12,c.radius+.1].some(y=>g.physics.lineOfSight(eye,c.position.clone().add(new T.Vector3(0,y,0))))
@@ -80,7 +83,7 @@ export function createChapter5Combat(g,{active,contains}) {
         candidates.sort((a,b)=>r.actor.pos.distanceToSquared(a.actor.pos)*(a===r.target?.85:1)-r.actor.pos.distanceToSquared(b.actor.pos)*(b===r.target?.85:1))
         if(candidates.length){
           r.target=candidates[0];r.observation={id:id(r.target),visible:true,position:r.target.actor.pos.clone(),time:elapsed,kind:'seen'}
-          r.expires=elapsed+senses[r.kind].memory
+          r.expires=elapsed+memory(r,r.observation.position)
         }else if(r.observation)r.observation.visible=false
       }
       if(r.observation&&elapsed>r.expires){r.target=null;r.observation=null}
@@ -103,8 +106,11 @@ export function createChapter5Combat(g,{active,contains}) {
     record('noise',{source:id(source),kind,origin:origin.toArray()})
     for(const r of records.values()){
       if(r.kind==='player'||!live(r)||!hostile(r.kind,source.kind))continue
-      if(r.observation?.visible)continue
       const infected=r.kind==='infected'
+      // A landing may occur between vision samples during the same swing.
+      // Keep the new evidence for recovery without transferring the attack.
+      const landing=infected&&kind==='land'&&r.target===source
+      if(r.observation?.visible&&!landing)continue
       if(kind==='land'&&!infected)continue
       // CH5 uses the same acoustic model, but routes only hostile observations
       // through this registry. Soldiers keep their original hearing rules.
