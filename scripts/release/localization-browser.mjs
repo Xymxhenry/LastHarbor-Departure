@@ -90,7 +90,7 @@ try {
     typing.textContent = i.reveal(typing,'搜索五号泊位安保亭 · 取得 P12 手枪',7)
     const partial = typing.textContent
     const interaction = document.querySelector('.h-plabel')
-    interaction.textContent = '按住 E · 关闭隔离门'
+    interaction.textContent = '按住 E · 关闭岗亭门'
     const pick = language => {
       const control = menu.querySelector('#harbor-language')
       control.value = language
@@ -99,12 +99,12 @@ try {
       require(playerPreferences('zh-CN',false).getSettings().language === language,'Locale persistence '+language)
     }
     pick('zh-CN')
-    require(interaction.textContent==='关闭隔离门','Single-press shelter prompt')
+    require(interaction.textContent==='关闭岗亭门','Single-press shelter prompt')
     require(typing.textContent==='搜索五号泊位安','Chinese typewriter')
     pick('en')
     await Promise.resolve()
     require(!/\p{Script=Han}/u.test(menu.textContent),'Untranslated controls or menu text')
-    require(interaction.textContent==='Close shutter','Translated shelter prompt')
+    require(interaction.textContent==='Close booth door','Translated shelter prompt')
     interaction.textContent = '按住 E · 开启维护门'
     await Promise.resolve()
     require(interaction.textContent==='Hold E · Open service gate','Hold prompt')

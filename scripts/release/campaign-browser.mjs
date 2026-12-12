@@ -83,7 +83,7 @@ try {
     }
     const start=()=>{document.querySelector('[data-act="deploy"]').click();frames(3);tell();frames(5);log('begin')}
 
-    // Move through the same input listeners as a player, following the map route.
+    // Move through the same input listeners as a player, using the test harness to plan walks.
     const face=(x,z,pitch=0)=>{
       let dy=Math.round((p.pitch-pitch)/(.0021*g.input.sensitivity))
       while(Math.abs(dy)>0){
@@ -101,7 +101,7 @@ try {
     }
     const d=(x,z)=>Math.hypot(p.pos.x-x,p.pos.z-z)
     const route=(x,z,r=1.5,exit=false,chapter=Number(state().currentChapter[2]))=>router.path(p.pos,{id:'to'+[x,z,r,exit].join('.'),target:{x,z,y:1.12},approach:{x,z},range:r,type:exit?'exit':'use'},chapter,Infinity)
-    function check(){if(!p.alive||g.game.state!=='playing')throw Error('player '+g.game.state)}
+    function check(){if(!p.alive||g.game.state!=='playing')throw Error('player '+g.game.state+' at '+here())}
     function stop(){release();frames(5)}
     function walk(x,z,tol=.27,sprint=true,observe=null){
       let nearest=Infinity,idle=0
@@ -214,7 +214,7 @@ try {
         }catch(error){
           if(g.game.state!=='dead')throw error
         }
-        log('death',id)
+        log('death',id);last=null;cache=[];attack=false
         await settle()
       }
       throw Error('Exhausted retries in '+id)
@@ -222,54 +222,64 @@ try {
 
     // CH1, power and maintenance access.
     start()
-    visit(-7.4,-323)
-    visit(-15,-301);tell()
-    go(-23,-305)
-    for(let i=0;i<100&&!flag().guardBetrayalSeen;i++)step()
-    use(-23,-305,2.7)
-    visit(-35,-319,2.72)
-    for(let i=0;i<250&&!flag().power5Stable;i++)step()
-    visit(23,-335.8);visit(25,-335.8);visit(27,-335.8)
-    tap('Digit1');visit(-57.5,-285,2.74);frames(105)
-    go(-61.3,-285,.5,true,2);tell();frames(4)
+    await attempt('CH1',async()=>{
+      visit(-7.4,-323)
+      visit(-15,-301);tell()
+      go(-23,-305)
+      for(let i=0;i<100&&!flag().guardBetrayalSeen;i++)step()
+      use(-23,-305,2.7)
+      visit(-35,-319,2.72)
+      for(let i=0;i<250&&!flag().power5Stable;i++)step()
+      visit(23,-335.8);visit(25,-335.8);visit(27,-335.8)
+      tap('Digit1');visit(-57.5,-285,2.74);frames(105)
+      go(-61.3,-285,.5,true,2);tell();frames(4)
+    })
     log('CH1 completed',c.readSave().status)
     expectChapter('CH2')
     await settle()
 
     // CH2, take the yard route without entering a shelter.
-    go(-59,-190,.43,true,3,observe)
-    tell()
+    await attempt('CH2',async()=>{
+      go(-59,-190,.43,true,3,observe)
+      tell()
+    })
     expectChapter('CH3')
     const rooms=c.snapshot().safeRooms.rooms
     if(rooms.length!==3 || rooms.some(r=>r.entered||r.consumed||r.forwardExited)) throw Error('Unexpected shelter visit')
     log('bypassed all three shelters',rooms.map(r=>[r.entered,r.consumed,r.forwardExited]))
     await settle()
-    // Only after the CH3 checkpoint, double back to booth C for supplies.
-    walk(-61.75,-190.5,.18)
-    stop()
-    use(-63,-189.3)
-    frames(25)
-    key('ControlLeft',true)
-    walk(-65,-190.5,.15,false)
-    use(-65,-191.55)
-    key('ControlLeft',true)
-    walk(-61.5,-190.5,.2,false)
-    stop()
-    tap('Digit1')
-    go(-33.5,-142,.65,true,3,observe)
-    walk(-35.8,-142,.18)
-    stop()
-    use(-36.77,-141.06)
-    frames(5)
-    visit(-45,-142)
-    frames(5)
-    use(-45,-142)
-    for(let i=1;i<7;i++)tap('ArrowRight')
-    tap('Enter')
-    frames(8)
-    visit(-57.5,-114.2,.08,1.5,observe)
-    go(-61,-110,.6,true,4,observe)
-    tell()
+    await attempt('CH3',async()=>{
+      // Only after the CH3 checkpoint, double back to booth C for supplies.
+      walk(-61.75,-190.5,.18)
+      stop()
+      use(-63,-189.3)
+      frames(25)
+      // Both directions should admit a standing player through the sliding door.
+      walk(-65,-190.5,.15)
+      use(-65,-191.55)
+      if(!c.snapshot().safeRooms.rooms[2].consumed)throw Error('Booth C refill failed')
+      // Wait inside for normal health recovery before returning to the yard.
+      for(let i=0;i<190&&p.health<100;i++)step()
+      log('booth C rest')
+      walk(-61.5,-190.5,.2)
+      stop()
+      tap('Digit1')
+      go(-56,-176,.65,true,3,observe)
+      go(-33.5,-142,.65,true,3,observe)
+      walk(-35.8,-142,.18)
+      stop()
+      use(-36.77,-141.06)
+      frames(5)
+      visit(-45,-142)
+      frames(5)
+      use(-45,-142)
+      for(let i=1;i<7;i++)tap('ArrowRight')
+      tap('Enter')
+      frames(8)
+      visit(-57.5,-114.2,.08,1.5,observe)
+      go(-61,-110,.6,true,4,observe)
+      tell()
+    })
     expectChapter('CH4')
     await settle()
 

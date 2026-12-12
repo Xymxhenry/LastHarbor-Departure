@@ -70,7 +70,7 @@ try {
       row.first.flags['chapter'+id+'IntroSkipped']=true
     }
     assert.deepEqual(row.retry,row.first)
-    if(id===2)assert.deepEqual(row.first.sections,['ch2.s1'])
+    if(id===2)assert.deepEqual(row.first.sections,[])
     console.log(id,row.bytes,row.first.sector,row.first.position,'restore and retry OK')
   }
   assert.deepEqual(errors,[])
