@@ -337,6 +337,30 @@ export function shellCapsule(g, box, ray, height=1.8) {
 export const isMain = url => !!process.argv[1] && url === pathToFileURL(path.resolve(process.argv[1])).href
 
 if(isMain(import.meta.url)){
+  test('yard entrance seals both cargo end gaps with visible full-height steel and keeps access to the gate',async()=>{
+    const {build}=await loadChapter2(),{g,T}=await nativeFixture(),layer=build(g)
+    try{
+      g.physics.build();layer.root.updateMatrixWorld(true)
+      const points=[[-72.645,-275,1],[-60.50,-296,-1]]
+      for(const [x,z,dir] of points){
+        const direction=new T.Vector3(0,0,dir)
+        for(const y of [.45,1.55,2.35]){
+          const eye=new T.Vector3(x,y,z)
+          const hit=g.physics.raycast(eye,direction,4)
+          assert.equal(hit?.box?.tag,'campaign-ch2-shell')
+          const mesh=new T.Raycaster(eye,direction,0,4).intersectObject(layer.root,true)[0]
+          assert.ok(mesh && Math.abs(mesh.distance-hit.dist)<.035,'entry plate must be visible at the collision face')
+        }
+        for(const [height,feet] of [[1.8,0],[1.1,0],[1.8,1.24]])for(const dx of [-.06,0,.06]){
+          const p=new T.Vector3(x+dx,feet,z)
+          for(let i=0;i<32;i++)g.physics.moveCapsule(p,direction.clone().multiplyScalar(6),1/30,.32,height,true)
+          assert.ok((p.z-z)*dir<3,'crossed entrance seam')
+        }
+      }
+      capsulePath(g,[{x:-68,z:-285.5},{x:-59,z:-285.5}],'return for supplies')
+    }finally{layer.dispose()}
+  })
+
   test('B0.5 open-container rendered apertures agree with physical openings',async()=>{
     const {layout,build}=await loadChapter2(),{g,T}=await nativeFixture(),layer=build(g)
     try{
